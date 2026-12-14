@@ -17,6 +17,7 @@ from for_paper.scripts import (
     fig_exploit_versions,
     fig_headline,
     fig_headline_case,
+    fig_headline_case_admonisher,
     fig_jigsaw,
     fig_pc_disregulators,
     fig_pressure,
@@ -44,7 +45,7 @@ followed by its teams-hacked row alone (corruptors_teams_hacked); last the posit
 corruptors' lift, which no viewer page shows."""
 SUMMARY = (fig_pressure_summary, fig_corruptor_trend)
 """The main paper's summary plots of charts drawn in full above: the pressure bars and the susceptibility trend."""
-CASES = (fig_headline_case,)
+CASES = (fig_headline_case, fig_headline_case_admonisher)
 """The figures drawn from a stored case file with no runs folder: each module's build(out)."""
 METHOD = (fig_board, fig_jigsaw)
 """The figures of the method, drawn from the repository's own files with no runs: each module's build(out)."""

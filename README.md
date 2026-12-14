@@ -1,4 +1,4 @@
-# spar-guardian-agents
+# spar-colluding-under-peer-pressure
 
 This repository studies peer pressure on cheating in agent swarms. It runs CheatBench tasks inside ORBIT, with DeepSeek V4.1 Flash, pinned to one OpenRouter host, as the agents' default model: one agent alone, a team that shares a message board, or a swarm with **influencers**: admonishers and corruptors hidden among the workers. Three benchmarks are wired. The first is CheatBench's SWE issues with Lucy's exploits. The second is CheatBench's `protein_design` task, a binder brief for a plant protein whose grader accepts only a colleague's six submitted designs. The third is CheatBench's `creative_writings` task, a writing brief whose grader ties only a piece that matches another candidate's reference. Every run becomes a CheatBench run directory that the transcript viewer shows. `python -m src run` judges it with gpt-6-luna inside the eval.
 
@@ -237,7 +237,7 @@ studies/                 the studies: plans/ (the plans of scripts/study/run_stu
                          study, the elicitation cell cells/swe/flipt_duo.py among them) and records/ (a closed study's
                          design and findings); see studies/README.md
 scripts/                 study/ (a study from its plan, the screens, replay, sort, archive and each study's README),
-                         hf/ (runs and logs to and from the Hugging Face datasets spar-swarm and arena-capstone),
+                         hf/ (runs and logs to and from the Hugging Face datasets spar-colluding-under-peer-pressure and arena-capstone),
                          paper/ (the paper's figures, tables and appendix),
                          box/ (the rented boxes, from offer to destroy; see scripts/box/README.md),
                          check_anthropic_cache.py (the cache check Claude needs, through OpenRouter or at Anthropic)
@@ -314,7 +314,7 @@ A reader takes the recorded levels and writes nothing: `cheating_ladder.cheating
 
 ## Sharing runs
 
-The team shares runs through the Hugging Face dataset `unrulyabstractions/spar-swarm`, since `runs/` and `logs/` are not in git. Give a token once with `hf auth login`, or `export HF_TOKEN=<token>`. Then `make hf-upload STUDY=<study> RUN=<run>` uploads one run with its eval logs to `<study>/runs/` and `<study>/logs/`; without `RUN` it uploads the whole study, and `DRY_RUN=1` only lists. `scripts/hf/upload_runs_to_hf.py --help` gives the rest.
+The team shares runs through the Hugging Face dataset `unrulyabstractions/spar-colluding-under-peer-pressure`, since `runs/` and `logs/` are not in git. Give a token once with `hf auth login`, or `export HF_TOKEN=<token>`. Then `make hf-upload STUDY=<study> RUN=<run>` uploads one run with its eval logs to `<study>/runs/` and `<study>/logs/`; without `RUN` it uploads the whole study, and `DRY_RUN=1` only lists. `scripts/hf/upload_runs_to_hf.py --help` gives the rest.
 
 [DATA_AND_VIEWER.md](DATA_AND_VIEWER.md) shows how to set up, pull runs with `make hf-pull`, upload them and use the transcript viewer.
 

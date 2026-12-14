@@ -1,4 +1,4 @@
-"""Upload a study's runs and their eval logs to the Hugging Face dataset unrulyabstractions/spar-swarm.
+"""Upload a study's runs and their eval logs to the Hugging Face dataset unrulyabstractions/spar-colluding-under-peer-pressure.
 
 Give a token once: run `hf auth login`, or `export HF_TOKEN=<token>`. Then upload:
 
@@ -30,7 +30,7 @@ from scripts.study.archive_study import ARCHIVE  # noqa: E402
 from src.measures.run_directory import RunDir  # noqa: E402
 from src.utils import progress  # noqa: E402
 
-REPO = "unrulyabstractions/spar-swarm"
+REPO = "unrulyabstractions/spar-colluding-under-peer-pressure"
 PROG = "python scripts/hf/upload_runs_to_hf.py"
 OLD_LAYOUT = "set_aside_"
 """logs/<study>/set_aside_*/ hold old-layout copies of runs made again (a run folder and its log side by side). They

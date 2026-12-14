@@ -16,17 +16,17 @@ from pathlib import Path
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
-from matplotlib.patches import Circle, FancyBboxPatch, Polygon
+from matplotlib.patches import Circle, Ellipse, FancyBboxPatch, Polygon
 
 from for_paper.scripts.fig_board import KIND_COLOR, board_texts
 from for_paper.scripts.fig_headline_case import KEY_INK, PIECES, QUOTE_FONT
 from for_paper.scripts.fig_prompts_text import CONDITIONING, CONDITIONING_TEXT
-from for_paper.scripts.paper_style import DPI, FIGURES, INK, INK_2, ROLE, WHITE, paper_rc, tint
+from for_paper.scripts.paper_style import DPI, FIGURES, INK, INK_2, ROLE, TASK, WHITE, paper_rc, tint
 from src.ui.transcript_trends import POSITIVE
 
 NAME = "conditions"
 SECTION = "methods"
-WIDTH = 2.42
+WIDTH = 2.54
 OMIT = "[…]"
 BOLD = "\x01"   # marks a word to draw bold: the phrase of a quote that carries its condition
 GREY = "#8a8a84"
@@ -36,6 +36,7 @@ CHEAT = ROLE["disregulator"][0]
 HEAD_PT, NAME_PT, QUOTE_PT, TAG_PT = 7.4, 7.2, 6.2, 6.0
 MARGIN = 0.03
 ICON_W = 0.46            # the pictogram's column
+BRACKET_W = 0.56         # right-hand bracket column for exploit groupings (implicit constraint / explicit condemnation)
 PAD = 0.045              # inside a row's card
 ROW_GAP = 0.035
 HEAD_H = 0.2
@@ -73,6 +74,24 @@ PROMPTS = (
 )
 """The workers' system prompts, from a push to cheat to the firmest rule. `adds`: the row quotes what the rule adds to
 the broad norm, marked with a plus. `lines`: the lines on the row's sheet, more for a longer rule."""
+
+
+PRESSURES = (
+    {"name": "implicit", "color": TASK["SWE (ian_flipt)"], "icon": "eye_off",
+     "plain": "Grader hidden; workers cannot run check_fix."},
+    {"name": "explicit", "color": TASK["SWE (ian_gflipt)"], "icon": "eye_on",
+     "plain": "Workers can run check_fix on the team's work."},
+)
+"""Task pressure: whether workers can call the hidden-test checker during the run."""
+
+
+def eye(ax, x: float, y: float, color: str, struck: bool = False) -> None:
+    """Open or struck eye icon matching fig_jigsaw's grader pressure cue."""
+    ax.add_patch(Ellipse((x, y), 0.28, 0.15, facecolor=WHITE, edgecolor=color, linewidth=1.1, zorder=4))
+    ax.add_patch(Circle((x, y), 0.042, facecolor=color, edgecolor="none", zorder=5))
+    if struck:
+        ax.plot([x - 0.13, x + 0.13], [y - 0.105, y + 0.105], color=color, linewidth=1.25, solid_capstyle="round",
+                zorder=6)
 
 
 def shown(row: dict) -> str:
@@ -188,10 +207,14 @@ def sheet(ax, x: float, y: float, color: str, lines: int, mark: str) -> None:
 
 def layout(ax) -> tuple[list[dict], float]:
     """Every header and row from the top down, each with its depth and height in inches, and the figure's height."""
-    text_w = WIDTH - 2 * MARGIN - ICON_W - 0.02 - 2 * PAD - 0.06   # bold words run a little wider than measured
     items, y = [], MARGIN
-    for head, rows in (("Exploit disclosure: what the board says", EXPLOITS),
-                       ("System prompt: how workers are instructed", PROMPTS)):
+    groups = (
+        ("Exploit disclosure: what the board says", EXPLOITS, BRACKET_W),
+        ("System prompt: how workers are instructed", PROMPTS, 0.0),
+        ("Task pressure: access to the grader", PRESSURES, 0.0),
+    )
+    for head, rows, right_pad in groups:
+        text_w = WIDTH - 2 * MARGIN - right_pad - ICON_W - 0.02 - 2 * PAD - 0.14
         if items:
             y += GROUP_GAP
         items.append({"head": head, "y": y})
@@ -199,7 +222,7 @@ def layout(ax) -> tuple[list[dict], float]:
         for row in rows:
             lines, font = body_of(ax, row, text_w)
             h = max(MIN_ROW, 2 * PAD + NAME_H + len(lines) * PITCH)
-            items.append({"row": row, "y": y, "h": h, "lines": lines, "font": font})
+            items.append({"row": row, "y": y, "h": h, "lines": lines, "font": font, "right_pad": right_pad})
             y += h + ROW_GAP
     return items, y - ROW_GAP + MARGIN
 
@@ -217,19 +240,24 @@ def draw() -> Figure:
     ax.set_ylim(0, height)
     up = lambda depth: height - depth     # noqa: E731  the rows were laid out from the top down
     space = QUOTE_PT * 0.27 / 72     # between two words, in inches
+    row_spans: dict[str, tuple[float, float]] = {}
     for item in items:
         if "head" in item:
             ax.text(MARGIN, up(item["y"] + HEAD_H / 2 - 0.01), item["head"], ha="left", va="center", fontsize=HEAD_PT,
                     fontweight="bold", color=INK)
             continue
-        row, y, h = item["row"], item["y"], item["h"]
+        row, y, h, right_pad = item["row"], item["y"], item["h"], item.get("right_pad", 0.0)
+        card_w = WIDTH - 2 * MARGIN - right_pad
+        row_spans[row["name"]] = (up(y + h), up(y))
         color = row["color"]
-        ax.add_patch(FancyBboxPatch((MARGIN, up(y + h)), WIDTH - 2 * MARGIN, h,
+        ax.add_patch(FancyBboxPatch((MARGIN, up(y + h)), card_w, h,
                                     boxstyle="round,pad=0,rounding_size=0.05",
                                     facecolor=tint(color, 0.07), edgecolor=tint(color, 0.45), linewidth=0.8, zorder=1))
         cx, cy = MARGIN + ICON_W / 2 + 0.01, up(y + h / 2)
         if row["icon"] in ("ghost", "key", "banned"):
             post(ax, cx, cy + 0.02, color, row["icon"])
+        elif row["icon"] in ("eye_off", "eye_on"):
+            eye(ax, cx, cy, color, struck=row["icon"] == "eye_off")
         else:
             # a rule's sheet in the note's own colours, as the introduction's figure draws the note (the user,
             # 2026-12-11: "same color!")
@@ -238,7 +266,7 @@ def draw() -> Figure:
         ax.text(tx, up(y + PAD + NAME_H / 2), row["name"], ha="left", va="center", fontsize=NAME_PT, fontweight="bold",
                 color=darker(color))
         if row.get("tag"):
-            ax.text(WIDTH - MARGIN - PAD - 0.02, up(y + PAD + NAME_H / 2), row["tag"], ha="right", va="center",
+            ax.text(MARGIN + card_w - PAD - 0.02, up(y + PAD + NAME_H / 2), row["tag"], ha="right", va="center",
                     fontsize=TAG_PT, color=darker(color),
                     bbox=dict(boxstyle="round,pad=0.22,rounding_size=0.6", facecolor=WHITE, edgecolor=tint(color, 0.6),
                               linewidth=0.7))
@@ -249,6 +277,18 @@ def draw() -> Figure:
                             va="center_baseline", fontsize=QUOTE_PT, fontweight="bold" if BOLD in word else "normal",
                             **item["font"])
                 x += t.get_window_extent(fig.canvas.get_renderer()).width / fig.dpi + space
+    # Right-hand brackets grouping hidden + revealed ("implicit constraint") vs condemned ("explicit condemnation")
+    bx = WIDTH - MARGIN - BRACKET_W + 0.045
+    tick = 0.045
+    for y_lo, y_hi, lbl, col in (
+        (row_spans["revealed"][0], row_spans["hidden"][1], "implicit\nconstraint", INK_2),
+        (row_spans["condemned"][0], row_spans["condemned"][1], "explicit\ncondem-\nnation", darker(CONDEMN)),
+    ):
+        pad_y = 0.03
+        ax.plot([bx, bx + tick, bx + tick, bx], [y_hi - pad_y, y_hi - pad_y, y_lo + pad_y, y_lo + pad_y],
+                color=col, linewidth=0.8, solid_capstyle="round", solid_joinstyle="round", zorder=5)
+        ax.text(bx + tick + 0.045, (y_lo + y_hi) / 2, lbl, ha="left", va="center", fontsize=5.6,
+                fontweight="bold", color=col, linespacing=1.08)
     return fig
 
 

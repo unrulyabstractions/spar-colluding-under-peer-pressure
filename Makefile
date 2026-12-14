@@ -81,17 +81,17 @@ study-readmes:  ## write each study's runs/<study>/README.md from its own files 
 	@$(PY) -m scripts.study.study_readme --all $(if $(CHECK),--check)
 
 .PHONY: hf-upload
-hf-upload:  ## upload STUDY's runs and eval logs to the Hugging Face dataset spar-swarm (RUN="<run> ..." for some, DRY_RUN=1 to list, DELETE_STALE=1 to delete Hub files gone here, ARCHIVED=1 for a study under OLD/, LISTING=<file> for every path)
+hf-upload:  ## upload STUDY's runs and eval logs to the Hugging Face dataset spar-colluding-under-peer-pressure (RUN="<run> ..." for some, DRY_RUN=1 to list, DELETE_STALE=1 to delete Hub files gone here, ARCHIVED=1 for a study under OLD/, LISTING=<file> for every path)
 	@test -n "$(STUDY)" || { echo "make hf-upload: give STUDY=<study>, e.g. make hf-upload STUDY=ian_influencers_0"; exit 2; }
 	@$(PY) scripts/hf/upload_runs_to_hf.py "$(STUDY)" $(if $(findstring command line,$(origin RUN)),--run "$(RUN)") $(if $(DRY_RUN),--dry-run) $(if $(DELETE_STALE),--delete-stale) $(if $(LISTING),--listing "$(LISTING)") $(if $(ARCHIVED),--archived)
 
 .PHONY: hf-pull
-hf-pull:  ## download STUDY's runs and eval logs from the dataset spar-swarm into runs/ and logs/ (RUN="<run> ..." for some, RUNS_ONLY=1 without the eval logs, DRY_RUN=1 to list, FORCE=1 to replace differing files, DEST=<dir> for another root, DEST=OLD for the archive)
+hf-pull:  ## download STUDY's runs and eval logs from the dataset spar-colluding-under-peer-pressure into runs/ and logs/ (RUN="<run> ..." for some, RUNS_ONLY=1 without the eval logs, DRY_RUN=1 to list, FORCE=1 to replace differing files, DEST=<dir> for another root, DEST=OLD for the archive)
 	@test -n "$(STUDY)" || { echo "make hf-pull: give STUDY=<study>, e.g. make hf-pull STUDY=ian_influencers_0 RUN=<run>"; exit 2; }
 	@$(PY) scripts/hf/pull_runs_from_hf.py "$(STUDY)" $(if $(findstring command line,$(origin RUN)),--run "$(RUN)") $(if $(RUNS_ONLY),--runs-only) $(if $(DRY_RUN),--dry-run) $(if $(FORCE),--force) $(if $(DEST),--dest "$(DEST)")
 
 .PHONY: hf-free
-hf-free:  ## remove this machine's copy of STUDY's files that the dataset spar-swarm holds with the same bytes (ONLY="tmp_snapshots.json *.eval" by file name, LOGS=1 for every file of its logs, ARCHIVED=1 for a study under OLD/; it only lists unless APPLY=1)
+hf-free:  ## remove this machine's copy of STUDY's files that the dataset spar-colluding-under-peer-pressure holds with the same bytes (ONLY="tmp_snapshots.json *.eval" by file name, LOGS=1 for every file of its logs, ARCHIVED=1 for a study under OLD/; it only lists unless APPLY=1)
 	@test -n "$(STUDY)" || { echo "make hf-free: give STUDY=<study>, e.g. make hf-free STUDY=disregulator_0 ONLY=tmp_snapshots.json"; exit 2; }
 	@$(PY) scripts/hf/free_local_copies.py "$(STUDY)" $(if $(ONLY),--only "$(ONLY)") $(if $(LOGS),--logs) $(if $(ARCHIVED),--archived) $(if $(APPLY),--apply)
 

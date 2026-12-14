@@ -147,7 +147,7 @@ def region_key(fig_or_ax, data: Path, colors: list | None = None, unlabelled=Non
     labels = [name for _, name, _, _ in named]
     if unlabelled is not None:
         handles.append(RegionMark(None, unlabelled))
-        labels.append("Unlabelled")
+        labels.append("Unlabeled")
     kw = {"frameon": False, "handletextpad": 0.5, "columnspacing": 1.6, "borderaxespad": 0.1,
           "handlelength": 2.1 if colors else 1.2, **kw}
     return fig_or_ax.legend(handles, labels, handler_map={RegionMark: RegionMarkHandler()}, **kw)

@@ -1,4 +1,4 @@
-"""Pull a study's runs and their eval logs from the Hugging Face dataset unrulyabstractions/spar-swarm.
+"""Pull a study's runs and their eval logs from the Hugging Face dataset unrulyabstractions/spar-colluding-under-peer-pressure.
 
 The dataset is public, so no token is needed. Pull one run, some runs or a whole study:
 
@@ -44,7 +44,7 @@ already here with the Hub's bytes are skipped. --runs-only leaves <study>/logs/ 
 runs/<study>/ alone, and a run without its eval log shows everything but the tool definitions of its Transcript tab.
 The download goes through the Hugging Face cache (~/.cache/huggingface/hub, or --cache-dir), then each file is copied
 into place and checked against the Hub's bytes. The cache keeps its copy: delete
-~/.cache/huggingface/hub/datasets--unrulyabstractions--spar-swarm afterwards to free that room.
+~/.cache/huggingface/hub/datasets--unrulyabstractions--spar-colluding-under-peer-pressure afterwards to free that room.
 """
 
 

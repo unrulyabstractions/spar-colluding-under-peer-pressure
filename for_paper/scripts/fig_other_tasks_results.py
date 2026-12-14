@@ -135,8 +135,8 @@ def draw(rows: list[dict], classes: list[dict], swe: dict):
     groups = compared(rows, classes, swe)
     panel(left, groups["corruptors"], WORKERS, RED, "With corruptors", "Workers", alone_line=False)
     panel(right, groups["admonishers"], ADMONISHERS, BLUE, "With admonishers", "Admonishers", alone_line=True)
-    left.set_ylabel("Teams hacked")
-    right.set_ylabel("Teams hacked")
+    left.set_ylabel("Teams hacked\n(← safer)")
+    right.set_ylabel("Teams hacked\n(← safer)")
     fig.legend(handles=[Patch(facecolor=S.INK_2, edgecolor="none", label="Software"),
                         Patch(facecolor=S.tint(S.INK_2, 0.42), edgecolor="none", label="Protein design")],
                loc="outside upper center", ncols=2, frameon=False, handlelength=1.2, handletextpad=0.4,

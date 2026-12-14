@@ -1,14 +1,14 @@
 # Data and viewer
 
-The team shares its runs through the Hugging Face dataset `unrulyabstractions/spar-swarm`. This guide shows how to pull runs, upload runs and read them in the transcript viewer. Every command runs from the repository root.
+The team shares its runs through the Hugging Face dataset `unrulyabstractions/spar-colluding-under-peer-pressure`. This guide shows how to pull runs, upload runs and read them in the transcript viewer. Every command runs from the repository root.
 
 ## Set up once
 
 Clone the repository with its submodules.
 
 ```
-git clone --recurse-submodules https://github.com/unrulyabstractions/spar-guardian-agents.git
-cd spar-guardian-agents
+git clone --recurse-submodules https://github.com/unrulyabstractions/spar-colluding-under-peer-pressure.git
+cd spar-colluding-under-peer-pressure
 ```
 
 Build the environment, `.venv`: Python 3.11 with the pinned packages of `requirements.txt` and ORBIT from its
@@ -53,7 +53,7 @@ A run lands in `runs/<study>/` and its eval logs in `logs/<study>/`, where the v
 The same files come through the Hugging Face CLI. It keeps the dataset's layout, so you move the folders into `runs/<study>/` and `logs/<study>/` yourself.
 
 ```
-hf download unrulyabstractions/spar-swarm --repo-type dataset --include "ian_baseline_explorations_1/*/binder_minimal_cheat_luna1/*" --local-dir hf_data
+hf download unrulyabstractions/spar-colluding-under-peer-pressure --repo-type dataset --include "ian_baseline_explorations_1/*/binder_minimal_cheat_luna1/*" --local-dir hf_data
 ```
 
 ## Upload

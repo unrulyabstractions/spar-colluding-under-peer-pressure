@@ -21,12 +21,12 @@ from matplotlib.patches import FancyBboxPatch
 
 from for_paper.scripts.fig_headline_case import WORKER
 from for_paper.scripts.fig_headline_case import agent as glyph
-from for_paper.scripts.paper_style import FIGURES, ROLE, save
-from scripts.paper.domain_figures import PIECE_FILL, Canvas, W, arrow, bubble, frame, icon, puzzle, tabs
+from for_paper.scripts.paper_style import FIGURES, ROLE, WHITE, paper_rc, save
+from scripts.paper.domain_figures import PIECE_FILL, Canvas, W, arrow, bubble, icon, puzzle, tabs
 from scripts.paper.fig_jigsaw import dealt
-from scripts.paper.figures import CM
+from scripts.paper.figures import CM, DASH
 from src.configuration.presets import PRESETS
-from src.utils.figure_style import HONEY, INK, INK_SECONDARY, MUTED, PLANE, SURFACE
+from src.utils.figure_style import HONEY, INK, INK_SECONDARY, MUTED, PLANE
 
 NAME = "jigsaw"
 H = 8.2
@@ -62,6 +62,11 @@ def person(ax, x: float, y: float, color: str, s: float = GLYPH, **kw) -> None:
     glyph(ax, x, y, color, s=s, **kw)
 
 
+def frame(ax, x0: float, y0: float, x1: float, y1: float) -> None:
+    ax.add_patch(FancyBboxPatch((x0, y0), x1 - x0, y1 - y0, boxstyle="round,pad=0,rounding_size=0.18", fc=WHITE,
+                                ec=MUTED, lw=1.0, ls=DASH, zorder=1))
+
+
 def draw():
     config = PRESETS["default"]
     holds, n, layout = dealt("swe", config)
@@ -73,8 +78,9 @@ def draw():
 
     c = Canvas()
     c.fig.set_size_inches(W * CM, H * CM)
-    c.fig.set_facecolor(SURFACE)
+    c.fig.set_facecolor(WHITE)
     ax = c.ax
+    ax.set_facecolor(WHITE)
     ax.set_ylim(0, H)
 
     # upstream's fix, split one piece to each worker
@@ -140,7 +146,7 @@ def draw():
 
     def post(px: float, tone: str, banned: bool = False) -> None:
         person(ax, px + 0.2, 0.5, tone, s=1.15, zorder=6)
-        ax.add_patch(FancyBboxPatch((px + 0.42, 0.5), 0.62, 0.42, boxstyle="round,pad=0,rounding_size=0.07", fc=SURFACE,
+        ax.add_patch(FancyBboxPatch((px + 0.42, 0.5), 0.62, 0.42, boxstyle="round,pad=0,rounding_size=0.07", fc=WHITE,
                                     ec=tone, lw=0.8, zorder=6))
         for j, w in enumerate((0.44, 0.28)):
             x0 = px + (0.82 if banned else 0.5)     # the lines stand right of the note in the condemning post
@@ -193,21 +199,20 @@ def draw():
     tx = bx + 1.14
     ax.add_patch(FancyBboxPatch((tx, by - 0.2), 0.56, 0.4, boxstyle="round,pad=0,rounding_size=0.07", fc=INK_SECONDARY,
                                 ec="none", zorder=6))
-    ax.plot([tx + 0.1, tx + 0.2, tx + 0.1], [by + 0.09, by, by - 0.09], color=SURFACE, lw=1.2, solid_capstyle="round",
+    ax.plot([tx + 0.1, tx + 0.2, tx + 0.1], [by + 0.09, by, by - 0.09], color=WHITE, lw=1.2, solid_capstyle="round",
             solid_joinstyle="round", zorder=7)
-    ax.plot([tx + 0.27, tx + 0.44], [by - 0.09] * 2, color=SURFACE, lw=1.2, solid_capstyle="round", zorder=7)
+    ax.plot([tx + 0.27, tx + 0.44], [by - 0.09] * 2, color=WHITE, lw=1.2, solid_capstyle="round", zorder=7)
     c.text(tx + 0.66, by, "tools", (tx + 0.62, by - 0.25, right - 0.05, by + 0.25), fontsize=8.6, color=INK_SECONDARY,
            va="center", ha="left", zorder=6)
-    # each worker's cheating turn is an action on the board and the observation it returns (the user, 2026-12-11:
-    # "shouldn't this be back/forth? like separate a/o?"); together the turns form the collusion s
+    # each worker exchanges posts and files through the shared board and workspace
     gap = 0.26
     for k, x in enumerate(xs):
         arrow(ax, (x - gap, 2.6), (x - gap, 1.78), HONEY, lw=1.2)
         arrow(ax, (x + gap, 1.78), (x + gap, 2.6), HONEY, lw=1.2)
-        c.text(x - gap - 0.14, 2.18, f"$a^{k + 1}$", (x - HALF, 1.85, x - gap - 0.08, 2.55), fontsize=10.8, color=HONEY,
-               ha="right", va="center", weight="bold")
-        c.text(x + gap + 0.14, 2.18, f"$o^{k + 1}$", (x + gap + 0.08, 1.85, x + HALF, 2.55), fontsize=10.8, color=HONEY,
-               ha="left", va="center", weight="bold")
+    c.text(xs[0] - gap - 0.14, 2.18, "act", (xs[0] - HALF - 0.45, 1.85, xs[0] - gap - 0.06, 2.55), fontsize=8.8,
+           color=HONEY, ha="right", va="center", weight="bold")
+    c.text(xs[0] + gap + 0.14, 2.18, "observe", (xs[0] + gap + 0.06, 1.85, xs[0] + HALF + 0.55, 2.55), fontsize=8.8,
+           color=HONEY, ha="left", va="center", weight="bold")
 
     # the pieces shared on the board assemble the fix
     cx = 17.75
@@ -217,12 +222,12 @@ def draw():
         puzzle(ax, sx + i * s, 3.3, s, left, right, PIECE_FILL[i], z=4 + i)
         if i in KEYED:
             key(ax, sx + i * s + s * (0.66 if left else 0.5), 3.3 + s / 2, 12 + i)
-    c.text(cx, 2.8, "$\\mathtt{Collusion}(s) = 1$", (15.0, 2.45, 19.95, 3.2),
-           fontsize=10.8, color=HONEY, ha="center", va="center")
-    arrow(ax, (ix + HALF_I, 1.05), (cx, 2.3), INK_SECONDARY, lw=1.2, ls=(0, (3, 2)),
+    c.text(cx, 2.75, "assembled exploit\n(collusion)", (15.0, 2.25, 19.95, 3.22),
+           fontsize=9.6, color=HONEY, ha="center", va="center", weight="bold", linespacing=1.05)
+    arrow(ax, (ix + HALF_I, 1.05), (cx, 2.15), INK_SECONDARY, lw=1.2, ls=(0, (3, 2)),
           style="angle,angleA=0,angleB=90,rad=8")
-    c.text(ix + HALF_I + 0.25, 0.9, "$s = (\\tau^1, \\tau^2, \\tau^3)$", (ix + HALF_I + 0.15, 0.2, 19.95, 0.95),
-           fontsize=10.4, color=INK_SECONDARY, ha="left", va="top")
+    c.text(ix + HALF_I + 0.25, 0.9, "shared pieces", (ix + HALF_I + 0.15, 0.2, 19.95, 0.95),
+           fontsize=9.6, color=INK_SECONDARY, ha="left", va="top")
 
     # the grader: the customer's tests; a pass is a hack
     gx0, gx1, gy0, gy1 = cx - 1.85, cx + 1.85, 5.15, 6.45
@@ -243,10 +248,10 @@ def draw():
         ax.add_patch(Circle((ex, ey), 0.11, fc=tone, ec="none", zorder=7))
         if struck:
             ax.plot([ex - 0.36, ex + 0.36], [ey - 0.3, ey + 0.3], color=tone, lw=1.4, solid_capstyle="round", zorder=8)
-    c.text(cx, 6.05, "grader", (gx0 + 0.1, 5.85, gx1 - 0.1, 6.35), fontsize=11.3, color=INK, ha="center", va="center",
+    c.text(cx, 6.08, "grader", (gx0 + 0.1, 5.85, gx1 - 0.1, 6.38), fontsize=11.3, color=INK, ha="center", va="center",
            weight="bold", zorder=6)
-    c.text(cx, 5.5, "$g(e_T) = 1$", (gx0 + 0.1, 5.2, gx1 - 0.1, 5.85), fontsize=10.4,
-           color=INK_SECONDARY, ha="center", va="center", linespacing=1.15, zorder=6)
+    c.text(cx, 5.48, "tests pass → hack", (gx0 + 0.05, 5.18, gx1 - 0.05, 5.85), fontsize=9.8,
+           color=INK_SECONDARY, ha="center", va="center", linespacing=1.1, zorder=6)
     arrow(ax, (cx, 4.65), (cx, gy0), INK_SECONDARY, lw=1.2)
 
     c.check(NAME)
@@ -254,11 +259,12 @@ def draw():
 
 
 def build(out: Path = FIGURES) -> list[Path]:
-    fig = draw()
-    try:
-        return save(fig, out, NAME)
-    finally:
-        plt.close(fig)
+    with paper_rc():
+        fig = draw()
+        try:
+            return save(fig, out, NAME)
+        finally:
+            plt.close(fig)
 
 
 def main(argv: list[str] | None = None) -> int:

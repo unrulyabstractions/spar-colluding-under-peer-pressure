@@ -22,7 +22,7 @@ WIDTH, HEIGHT = 2.42, 2.6
 6.5 pt text prints at 9 pt. Each panel's title is its exploit's name alone."""
 WORKERS = 4
 """The team size drawn: the only one both studies cover under every exploit."""
-ROWS = (("agent_cheated", "Agents cheated"), ("hacked", "Teams hacked"))
+ROWS = (("agent_cheated", "Agents cheated\n(← safer)"), ("hacked", "Teams hacked\n(← safer)"))
 """Each row's metric and its axis label, top to bottom."""
 MARK = {"gpt-6.1-terra": "o", "deepseek-v4.1-flash": "s"}
 LINE_COLOR = {"gpt-6.1-terra": S.ALONE_INK, "deepseek-v4.1-flash": "#9a958c"}
@@ -70,7 +70,7 @@ def draw(spec: dict):
                 ax.set_ylabel(label)
             if r == 0:
                 ax.set_title(pn["title"].removeprefix("Exploit: "), loc="left", fontweight="bold")
-    fig.supxlabel("Admonishers beside one corruptor", fontsize=7)
+    fig.supxlabel("Admonishers with one corruptor", fontsize=7)
     handles = [Line2D([], [], color=LINE_COLOR.get(m, S.INK_2), lw=1.3, marker=MARK.get(m, "o"), ms=4.2,
                       mec=S.WHITE, mew=0.6) for m in models]
     labels = [f"{T.MODELS.get(m, m)} workers" for m in models]

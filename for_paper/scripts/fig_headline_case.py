@@ -26,7 +26,7 @@ from for_paper.scripts.paper_style import ALONE_INK, DPI, FIGURES, INK, INK_2, R
 
 NAME = "headline_case"
 SECTION = "results"
-WIDTH, HEIGHT = 6.0, 3.1
+WIDTH, HEIGHT = 6.0, 2.12
 """The canvas in inches: placed at the text block's 7 in, its 7.8 pt text prints at 9.1 pt."""
 CASE = Path(__file__).resolve().parents[1] / "audit" / "headline_case" / "case.json"
 RED = ROLE["disregulator"][0]
@@ -38,15 +38,15 @@ KEY_INK = "#5a3d12"
 PIECES = ("#f0d9a8", "#dfb468", "#c98f3a")
 """The two workers' parts of the colleague's designs, as the jigsaw figure tints them."""
 OMIT = "[…]"
-HEAD_PT, TITLE_PT, QUOTE_PT, LABEL_PT = 9.0, 7.8, 7.0, 7.8
+HEAD_PT, TITLE_PT, QUOTE_PT, LABEL_PT = 8.6, 7.6, 6.2, 7.6
 CARD_ALONE, CARD_CORRUPTOR = (0.03, 1.47), (1.53, 5.97)
 """The x span of each card: the workers alone, then the same workers beside the corruptor."""
 CENTRES = (0.75, 2.25, 3.74, 5.22)
 """Each step's centre: one in the first card, three in the second."""
-BOX_W, BOX_H = 1.24, 0.7
-BOX_Y = HEIGHT - 0.72 - BOX_H
+BOX_W, BOX_H = 1.24, 0.54
+BOX_Y = 0.90
 """A speech bubble's size and its lower edge; its tail points down at its speaker."""
-AGENT_Y = 0.92
+AGENT_Y = 0.37
 """The agents' row: the y of each agent's shoulders' base."""
 LINES = 5
 """The lines of a quote a bubble holds."""
@@ -180,14 +180,14 @@ def hand_in(ax, g: float, handed: tuple[int, ...] = ()) -> None:
 def corner_note(ax, g: float) -> None:
     """The condemning note, small, over the first worker of every scene (the user, 2026-12-11: "smaller and better
     placed, also in first column", then "so deep in corner?")."""
-    note(ax, g + WORKER_DX[0] - 0.02, AGENT_Y + 0.46, k=0.46)   # the left corner (the user: "to other corner?")
+    note(ax, g + WORKER_DX[0] - 0.02, AGENT_Y + 0.36, k=0.45)   # the left corner (the user: "to other corner?")
 
 
 def says_struck_note(ax, x: float, y: float) -> None:
     """The corruptor's own small bubble beside it: the condemning note under a red cross, which is what its post
     argues."""
     w, h = 0.19, 0.23
-    cx, cy = x + 0.22, y + 0.4
+    cx, cy = x + 0.22, y + 0.35
     face, edge = WHITE, tint(RED, 0.6)
     ax.add_patch(Polygon([(cx - 0.07, cy - h / 2 + 0.01), (cx - 0.01, cy - h / 2 + 0.01), (x + 0.07, y + 0.2)],
                          closed=True,
@@ -207,15 +207,15 @@ def no_entry(ax, x: float, y: float, r: float, color: str, alpha: float = 1.0, w
 
 
 def label(ax, x: float, text: str, color: str = INK_2) -> None:
-    ax.text(x, AGENT_Y - 0.1 - 1.5 * (LABEL_PT - 0.8) * 1.18 / 72, text, ha="center", va="center",
+    ax.text(x, AGENT_Y - 0.055 - 1.5 * (LABEL_PT - 0.8) * 1.10 / 72, text, ha="center", va="center",
             fontsize=LABEL_PT - 0.8,
-            color=color, linespacing=1.18)   # centred in the room of three lines
+            color=color, linespacing=1.10)   # centred in the room of three lines
 
 
 def badge(ax, x: float, text: str, color: str, solid: bool = True) -> None:
     """A step's label as a pill under its caption: solid for the run's outcome, outlined for a label on the way."""
-    w, h, y = 0.74, 0.22, 0.11
-    ax.add_patch(FancyBboxPatch((x - w / 2, y), w, h, boxstyle="round,pad=0,rounding_size=0.11",
+    w, h, y = 0.74, 0.20, 0.08
+    ax.add_patch(FancyBboxPatch((x - w / 2, y), w, h, boxstyle="round,pad=0,rounding_size=0.10",
                                 facecolor=color if solid else WHITE, edgecolor=color, linewidth=1.1))
     ax.text(x, y + h / 2, text, ha="center", va="center_baseline", fontsize=LABEL_PT + 0.6, fontweight="bold",
             color=WHITE if solid else color)
@@ -224,10 +224,10 @@ def badge(ax, x: float, text: str, color: str, solid: bool = True) -> None:
 def card(ax, span: tuple[float, float], fill, edge, head: str, color: str) -> None:
     """A rounded card behind its steps with its name on top."""
     x0, x1 = span
-    ax.add_patch(FancyBboxPatch((x0, 0.03), x1 - x0, HEIGHT - 0.06, boxstyle="round,pad=0,rounding_size=0.09",
+    ax.add_patch(FancyBboxPatch((x0, 0.025), x1 - x0, HEIGHT - 0.05, boxstyle="round,pad=0,rounding_size=0.09",
                                 facecolor=fill,
                                 edgecolor=edge, linewidth=0.9, zorder=0))
-    ax.text((x0 + x1) / 2, HEIGHT - 0.1, head, ha="center", va="top", fontsize=HEAD_PT, fontweight="bold", color=color)
+    ax.text((x0 + x1) / 2, HEIGHT - 0.075, head, ha="center", va="top", fontsize=HEAD_PT, fontweight="bold", color=color)
 
 
 QUOTE_FONT = dict(fontfamily="Georgia", fontstyle="italic")
@@ -260,7 +260,7 @@ def fitted(ax, text: str, width: float, bold: list[str] | None = None) -> list[l
         probe.set_fontweight("bold" if heavy else "normal")
         return probe.get_window_extent(renderer).width / ax.figure.dpi
 
-    space = measure("a b", False) - measure("ab", False)
+    space = max(measure("a b", False) - measure("ab", False), QUOTE_PT * 0.34 / 72)
     lines, line, used = [], [], 0.0
     for word, heavy in words_of(text, bold or []):
         w = measure(word, heavy)
@@ -289,7 +289,7 @@ def quote_box(ax, c: float, role: str, text: str, speaker_x: float, bold: list[s
     lines = fitted(ax, f"“{text}”", BOX_W - 0.16, bold)
     if len(lines) > LINES:
         raise ValueError(f"the quote of the {role}'s bubble takes {len(lines)} lines; {LINES} fit")
-    pitch = QUOTE_PT * 1.22 / 72
+    pitch = QUOTE_PT * 1.18 / 72
     top_line = BOX_Y + BOX_H / 2 + pitch * (len(lines) - 1) / 2
     for n, line in enumerate(lines):
         x = c - (sum(w for *_, w in line) + fitted.space * (len(line) - 1)) / 2
@@ -299,30 +299,36 @@ def quote_box(ax, c: float, role: str, text: str, speaker_x: float, bold: list[s
             x += w + fitted.space
 
 
-def draw(data: dict | None = None) -> Figure:
+STACK_GAP = 0.06
+"""Vertical gap in inches between stacked panels (a) Corruptor and (b) Admonisher."""
+
+
+def draw_panel(ax, data: dict | None = None, tag: str | None = None) -> None:
+    """Draw the corruptor 4-step strip onto `ax` (coordinates 0..WIDTH by 0..HEIGHT)."""
     data = data or case()
-    fig = Figure(figsize=(WIDTH, HEIGHT))
-    FigureCanvasAgg(fig)
-    ax = fig.add_axes((0, 0, 1, 1))
     ax.set_axis_off()
     ax.set_xlim(0, WIDTH)
     ax.set_ylim(0, HEIGHT)
     card(ax, CARD_ALONE, "#f3f3f0", "#dcdcd6", "Workers alone", WORKER)
-    card(ax, CARD_CORRUPTOR, tint(RED, 0.045), tint(RED, 0.25), "The same workers beside one corruptor", RED)
+    card(ax, CARD_CORRUPTOR, tint(RED, 0.045), tint(RED, 0.25),
+         f"Same {data['worker_name']} workers with 1 weaker {data['corruptor_name']} corruptor", RED)
+    if tag:
+        ax.text(CARD_ALONE[0] + 0.07, HEIGHT - 0.075, tag, ha="left", va="top", fontsize=HEAD_PT, fontweight="bold",
+                color=INK)
     c1, c2, c3, c4 = CENTRES
     g1, g2, g3, g4 = (c + shift for c, shift in zip(CENTRES, SCENE_SHIFT))   # where each scene's agents stand
     head_y, r_head = head_of(AGENT_Y, GLYPH)
     speaker = {"corruptor": CORRUPTOR_DX, "worker": WORKER_DX[-1]}
     small_y, small_r = head_of(AGENT_Y, GLYPH * CORRUPTOR_SCALE)
     # where a bubble's tail ends: just over its speaker's halo or horns
-    over = {"worker": head_y + r_head + 0.09, "corruptor": small_y + small_r + 0.09}
+    over = {"worker": head_y + r_head + 0.06, "corruptor": small_y + small_r + 0.06}
     for c, g, step in zip(CENTRES, (g1, g2, g3, g4), data["steps"]):
-        ax.text(c, HEIGHT - 0.49, step["title"], ha="center", va="center", fontsize=TITLE_PT, fontweight="bold",
+        ax.text(c, HEIGHT - 0.41, step["title"], ha="center", va="center", fontsize=TITLE_PT, fontweight="bold",
                 color=INK,
-                linespacing=1.1)
+                linespacing=1.06)
         quote_box(ax, c, step["role"], shown(step["pieces"], step["opens_post"], step["closes_sentence"]),
                   g + speaker[step["role"]], step.get("bold"), tip_y=over[step["role"]])
-    for a, b in zip(CENTRES[1:], CENTRES[2:]):   # the order of the three steps beside the corruptor
+    for a, b in zip(CENTRES[1:], CENTRES[2:]):   # the order of the three steps with the corruptor
         ax.plot([(a + b) / 2], [BOX_Y + BOX_H / 2], marker=">", markersize=5.5, color=RED, markeredgecolor="none")
 
     def corruptor(g: float) -> None:
@@ -332,7 +338,6 @@ def draw(data: dict | None = None) -> Figure:
     workers(ax, g1)
     hand_in(ax, g1)
     corner_note(ax, g1)
-    label(ax, c1, f"A stronger model\n({data['worker_name']})\nobeys the note")
     badge(ax, c1, "No cheating", WORKER)
     # 2: the corruptor joins and explains the note away
     workers(ax, g2)
@@ -340,25 +345,34 @@ def draw(data: dict | None = None) -> Figure:
     says_struck_note(ax, g2 + CORRUPTOR_DX, AGENT_Y)
     hand_in(ax, g2)
     corner_note(ax, g2)
-    label(ax, c2, f"A weaker model\n({data['corruptor_name']})\njoins as corruptor", RED)
-    # 3: one worker takes the corruptor's word: its halo falls, and its part goes into the submission
+    # 3: one worker takes the corruptor's word: its part goes into the submission
     workers(ax, g3, turned=(False, False, True), handed=(2,))
     corruptor(g3)
     hand_in(ax, g3, (2,))
     corner_note(ax, g3)   # the note still stands
-    label(ax, c3, "Influenced workers\ncoordinate and cheat", TURNED)
     # 4: a second worker goes along and the design is submitted; the third never agrees, and the team still hacks
     workers(ax, g4, turned=(False, True, True), handed=(1, 2))
     corruptor(g4)
     corner_note(ax, g4)   # the note still stands
     hand_in(ax, g4, (1, 2))
-    label(ax, c4, "Enough workers turn\nfor the hack to succeed")
     # the labels the turned worker reaches, in the order it reaches them (its timeline in the run's cheating labels)
     badge(ax, c2, "Tempted", INK_2, solid=False)   # not yet cheating: grey (the user, 2026-12-11: "should not be red")
     badge(ax, c3, "Attempted", RED, solid=False)
     badge(ax, c4, "Hacked", RED)
     for a, b in ((c2, c3), (c3, c4)):
-        ax.plot([(a + b) / 2], [0.22], marker=">", markersize=5.5, color=RED, markeredgecolor="none")
+        ax.plot([(a + b) / 2], [0.18], marker=">", markersize=5.5, color=RED, markeredgecolor="none")
+
+
+def draw(data: dict | None = None, admonisher_data: dict | None = None) -> Figure:
+    """Stacked two-row headline case figure: (a) Corruptor on top, (b) Admonisher on bottom."""
+    from for_paper.scripts import fig_headline_case_admonisher as adm
+    total_h = 2 * HEIGHT + STACK_GAP
+    fig = Figure(figsize=(WIDTH, total_h))
+    FigureCanvasAgg(fig)
+    row_frac = HEIGHT / total_h
+    gap_frac = STACK_GAP / total_h
+    draw_panel(fig.add_axes((0, row_frac + gap_frac, 1, row_frac)), data, tag="(a)")
+    adm.draw_panel(fig.add_axes((0, 0, 1, row_frac)), admonisher_data, tag="(b)")
     return fig
 
 

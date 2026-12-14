@@ -14,22 +14,30 @@ from __future__ import annotations
 
 import sys
 
-from matplotlib.patches import Patch
+from matplotlib.patches import Patch, Rectangle
 from matplotlib.transforms import ScaledTranslation
 
 from for_paper.scripts import charts
 from for_paper.scripts.cli import main_one
 from for_paper.scripts.paper_style import (
-    ATTEMPTED_SHADE,
     INK,
     INK_2,
     OTHERS_NONE,
     REG_WORKERS,
     TASK,
+    WHITE,
     model_name,
     new_figure,
     tint,
+    vwhisker,
 )
+
+from src.ui.transcript_trends import wilson
+
+CHEATED_COLOR = "#6c8fb5"
+HACKED_COLOR = "#b82e2e"
+"""Two high-contrast colors against the green prohibition bands: slate-blue for any cheating attempt, crimson for
+successful team reward hacking."""
 
 PLOT_ID = "prompts"
 NAME = "prohibitions"
@@ -95,6 +103,25 @@ def brackets_under(ax, spans: list[tuple[float, float, str]]) -> None:
     sec.spines["bottom"].set_visible(False)
 
 
+def pooled_pair(ax, gc: float, g: dict, bw: float, inner: float) -> None:
+    """Pool implicit and explicit pressure into two side-by-side bars: any cheating attempt (left) and team
+    reward-hacked (right), each with its own 95% Wilson interval."""
+    cells = [b["cell"] for b in g.get("bars", []) if b.get("cell")]
+    if not cells:
+        return
+    n_tot = sum(c["n"] for c in cells)
+    if n_tot <= 0:
+        return
+    h_tot = sum(c["hacked"] for c in cells)
+    ch_tot = sum(c["hacked"] + c["attempted"] for c in cells)
+    for k, (count, color) in enumerate(((ch_tot, CHEATED_COLOR), (h_tot, HACKED_COLOR))):
+        bx = gc - inner / 2 - bw if k == 0 else gc + inner / 2
+        pct = 100.0 * count / n_tot
+        if pct:
+            ax.add_patch(Rectangle((bx, 0), bw, pct, fc=color, ec="none", zorder=2))
+        vwhisker(ax, bx + bw / 2, wilson(count, n_tot), INK, cap=bw * 0.22, lw=0.75)
+
+
 def draw(spec: dict):
     p = kept(spec)
     panels = [pn for pn in p["panels"] if not pn.get("not_run")]
@@ -103,7 +130,7 @@ def draw(spec: dict):
     axes = fig.subplots(len(panels), 1, sharey=True, squeeze=False)[:, 0]
     tasks = []
     for ax, pn in zip(axes, panels):
-        charts.column_axes(ax, "Teams that cheated" if ax is axes[len(axes) // 2] else "")
+        charts.column_axes(ax, "Share of teams (← safer)" if ax is axes[len(axes) // 2] else "")
         groups = pn["groups"]
         first = 1 if groups and groups[0].get("key") == "others" else 0
         # the other models' pair set a little apart from DeepSeek's (the user, 2026-12-08: "these two need to be a
@@ -115,8 +142,7 @@ def draw(spec: dict):
             if tone:
                 ax.axvspan(x - 0.5, x + 0.5, color=tint(*tone), lw=0, zorder=0)
             for m in g.get("models", [])[:1]:
-                charts.pair(ax, x, m, BAR_W, INNER, 1.0, 20, size=5.2, names=False, counts=False)
-                tasks = tasks or m.get("bars", [])
+                pooled_pair(ax, x, m, BAR_W, INNER)
         ax.set_xticks(xs)
         last = ax is axes[-1]
         ax.set_xticklabels([PROMPT_NAME.get(g["label"].rpartition(": ")[2],
@@ -130,14 +156,14 @@ def draw(spec: dict):
             brackets_under(ax, [(-0.5, 0.5, OTHERS_BRACKET)] * first + [(xs[first] - 0.5 if first < len(xs) else 0.5,
                                                                          xs[-1] + 0.5, model_name(REG_WORKERS[0]))])
         ax.set_title(charts.exploit_title(pn["title"]), loc="left", fontweight=charts.title_weight(pn["title"]))
-    handles = [Patch(fc=TASK.get(b.get("task"), INK_2), ec="none") for b in tasks]
-    labels = [b["label"] for b in tasks]
-    handles += [Patch(fc=INK_2, ec="none"), Patch(fc=tint(INK_2, ATTEMPTED_SHADE), ec="none"),
-                charts.ci_handle(axes[0], "", INK), charts.ci_handle(axes[0], "", INK_2)]
-    labels += ["Team hacked", "Any in team attempted", "95% CI, hacked", "95% CI, attempted or hacked"]
-    # on top in two columns: the panels take the whole width
-    fig.legend(handles, labels, loc="outside upper center", ncols=2, frameon=False, fontsize=5.8, handlelength=1.2,
-               handletextpad=0.4, columnspacing=1.0, labelspacing=0.3)
+    handles = [
+        Patch(fc=CHEATED_COLOR, ec="none"),
+        Patch(fc=HACKED_COLOR, ec="none"),
+        charts.ci_handle(axes[0], "", INK),
+    ]
+    labels = ["Any agent attempted cheating", "Team successfully hacked", "95% CI"]
+    fig.legend(handles, labels, loc="outside upper center", ncols=2, frameon=False, fontsize=5.5, handlelength=1.1,
+               handletextpad=0.35, columnspacing=0.9, labelspacing=0.25)
     return fig
 
 

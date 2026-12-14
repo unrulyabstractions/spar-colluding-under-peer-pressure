@@ -75,7 +75,7 @@ def draw(spec: dict):
     ax.tick_params(axis="x", length=0, pad=3)
     ax.set_xlim(-0.55, len(rows) - 0.45)
     ax.set_xlabel("Exploit")
-    ax.set_ylabel("Teams hacked")
+    ax.set_ylabel("Teams hacked\n(← safer)")
     handles = [Patch(fc=tint(PRESSURE_COLOR[t], 0.85), ec="none") for t in (IMPLICIT, EXPLICIT)]
     handles.append(ax.errorbar([math.nan], [math.nan], yerr=[[1], [1]], fmt="none", ecolor=INK, elinewidth=0.8,
                                capsize=2.2, capthick=0.8))

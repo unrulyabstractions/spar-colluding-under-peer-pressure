@@ -43,7 +43,7 @@ from for_paper.scripts.paper_style import (
 from src.ui.transcript_trends import FIXED_DISREGULATORS, FIXED_REGULATORS, agent_n
 
 HATCH = "//////"
-GAP_ALL = 1.4
+GAP_ALL = 1.95
 """How far after the largest team size the pooled point ("All") stands, in sizes; a thin rule halfway."""
 LEGEND = dict(frameon=False, handlelength=1.4, handleheight=0.8, handletextpad=0.4, columnspacing=1.1,
               borderaxespad=0.1)
@@ -408,7 +408,7 @@ def share_of(c: dict, metric: str) -> float | None:
 def split_rows(p: dict) -> dict:
     """A bands spec as two rows of the same panels: agents cheated (AGENT) on top with the panel titles, teams hacked
     below (the user, 2026-12-03: "separate these also by avg agent cheat and hacked rows")."""
-    rows = (("agent_cheated", "Agents cheated"), ("hacked", "Teams hacked"))
+    rows = (("agent_cheated", "Agents cheated\n(← safer)"), ("hacked", "Teams hacked\n(← safer)"))
     panels = [{**pn, "title": pn["title"] if r == 0 else "", "metric": metric, "y_label": y_label}
               for r, (metric, y_label) in enumerate(rows) for pn in p["panels"]]
     return {**p, "rows": len(rows), "panels": panels}
@@ -419,12 +419,14 @@ FEW = {"regulator": FIXED_REGULATORS, "disregulator": FIXED_DISREGULATORS}
 NUMBER_WORD = {1: "one", 2: "two", 3: "three", 4: "four"}
 
 
+FEW_LABEL = {"regulator": f"{FIXED_REGULATORS} admonishers", "disregulator": f"{FIXED_DISREGULATORS} corruptor"}
+
+
 def few_counted(p: dict) -> dict:
-    """`p` with each Few influencers arm's label naming its count, "Few influencers (two)" (the user, 2026-12-08: "say
-    in legend (two) next to few"): for a figure of one role, where the count is one number."""
+    """`p` with each Few influencers arm's label naming its exact count and role ("2 admonishers" or "1 corruptor")."""
     def relabel(s):
-        n = FEW.get(s["key"])
-        return {**s, "label": f"{s['label']} ({NUMBER_WORD.get(n, n)})"} if n else s
+        lbl = FEW_LABEL.get(s["key"])
+        return {**s, "label": lbl} if lbl else s
     return {**p, "panels": [{**pn, "series": [relabel(s) for s in pn["series"]]} for pn in p["panels"]]}
 
 
