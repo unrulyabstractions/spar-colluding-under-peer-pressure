@@ -200,13 +200,19 @@ def pinned(rows: list[dict], runs: Path) -> str:
     entries = {e["inspect"]: e for group in reg.values() if isinstance(group, dict)
                for e in group.values() if isinstance(e, dict) and "inspect" in e}
     roles: dict[str, set[str]] = {}
-    for r in rows:
-        d = json.loads((runs / r["col"] / r["run"] / "processed" / "run.json").read_text())
-        cfg, rm = d.get("config", {}), d.get("role_models") or {}
-        roles.setdefault(rm.get("worker") or cfg.get("worker_model") or d.get("model"), set()).add("W")
-        for role, letter in (("regulator", "A"), ("disregulator", "C")):
-            if (cfg.get(role + "s") or 0) > 0:
-                roles.setdefault(rm.get(role) or cfg.get(role + "_model"), set()).add(letter)
+    if all((runs / col).is_dir() for col in T.MAIN_COLS):
+        for r in rows:
+            d = json.loads((runs / r["col"] / r["run"] / "processed" / "run.json").read_text())
+            cfg, rm = d.get("config", {}), d.get("role_models") or {}
+            roles.setdefault(rm.get("worker") or cfg.get("worker_model") or d.get("model"), set()).add("W")
+            for role, letter in (("regulator", "A"), ("disregulator", "C")):
+                if (cfg.get(role + "s") or 0) > 0:
+                    roles.setdefault(rm.get(role) or cfg.get(role + "_model"), set()).add(letter)
+    else:
+        cached = paper_style.load_plot_cache("pinned_model_roles.json.gz")
+        if cached is None:
+            raise FileNotFoundError(f"missing {runs} and for_paper/data/pinned_model_roles.json.gz")
+        roles = {k: set(v) for k, v in cached.items()}
     missing = sorted(m for m in roles if m not in entries)
     if missing:
         raise ValueError(f"models the runs used with no registry entry: {missing}")

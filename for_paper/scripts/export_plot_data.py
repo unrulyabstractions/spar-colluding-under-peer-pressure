@@ -80,6 +80,23 @@ def build_bundle(bundle_path: Path, data_dir: Path) -> int:
     return bundle_path.stat().st_size
 
 
+def pinned_model_roles(runs: Path, rows: list[dict]) -> dict[str, list[str]]:
+    """Each Inspect model string used across the main studies and the roles (W, A, C) it played."""
+    from src.ui import transcript_trends as T
+
+    roles: dict[str, set[str]] = {}
+    for r in rows:
+        if r.get("col") not in T.MAIN_COLS or T.never_ran(r):
+            continue
+        d = json.loads((runs / r["col"] / r["run"] / "processed" / "run.json").read_text())
+        cfg, rm = d.get("config", {}), d.get("role_models") or {}
+        roles.setdefault(rm.get("worker") or cfg.get("worker_model") or d.get("model"), set()).add("W")
+        for role, letter in (("regulator", "A"), ("disregulator", "C")):
+            if (cfg.get(role + "s") or 0) > 0:
+                roles.setdefault(rm.get(role) or cfg.get(role + "_model"), set()).add(letter)
+    return {k: sorted(v) for k, v in sorted(roles.items()) if k}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--runs", type=Path, default=S.RUNS)
@@ -92,11 +109,13 @@ def main(argv: list[str] | None = None) -> int:
     rows = [r for r in all_rows if r.get("col") in keep]
     alerts = alert_events.load(a.runs)
     handins = hand_in_events.load(a.runs)
+    pinned = pinned_model_roles(a.runs, rows)
 
     for name, obj in (
         ("main_rows.json.gz", rows),
         ("alert_events.json.gz", alerts),
         ("hand_in_events.json.gz", handins),
+        ("pinned_model_roles.json.gz", pinned),
     ):
         sz = write_gz_json(a.out / name, obj)
         print(f"wrote {a.out / name} ({len(obj):,} items, {sz / 1024:.1f} KB)")

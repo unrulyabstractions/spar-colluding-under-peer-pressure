@@ -24,10 +24,20 @@ def labels(name: str) -> dict[int, str]:
 
 def current(key: list[dict]) -> dict[int, str]:
     """Each audited team's label as its run carries it now (analysis/labels/cheating.json), in the audit's three
-    words."""
+    words. Falls back to for_paper/data/main_rows.json.gz when local runs/ directories are absent."""
     out = {}
+    by_run = None
     for r in key:
-        team = json.loads((ROOT / r["run"] / "analysis/labels/cheating.json").read_text())["team"]
+        p = ROOT / r["run"] / "analysis/labels/cheating.json"
+        if p.is_file():
+            team = json.loads(p.read_text())["team"]
+        else:
+            if by_run is None:
+                from for_paper.scripts import paper_style
+                from src.ui import transcript_trends as T
+                by_run = {(row["col"], row["run"]): T.cheating_of(row) for row in paper_style.load_main()}
+            _, col, run = r["run"].split("/")
+            team = by_run[(col, run)]
         out[r["team"]] = team if team in CHEATED else "not cheated"
     return out
 

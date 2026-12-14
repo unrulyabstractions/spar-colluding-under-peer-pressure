@@ -18,10 +18,10 @@ Always run figure scripts with `MPLCONFIGDIR=/tmp/mpl uv run python -m ...`. Set
 
 ## 2. Getting the Plot Data (Fast / Low-Bandwidth Path)
 
-### Already in git (0 MB extra download): 41 of 47 paper figures
-After `git clone`, you can immediately rebuild **all 11 main paper figures (Figs. 1 to 11)** and **30 of 36 appendix figures (Figs. 17 to 21 and 23 to 47)** with zero extra downloads:
-- `for_paper/data/` (`main_rows.json.gz`, `alert_events.json.gz`, `hand_in_events.json.gz`, 363 KB total) holds the pre-aggregated run summaries, alert events, and hand-in events. When `runs/` is absent, `paper_style.load_main()`, `alert_events.load()`, and `hand_in_events.load()` automatically fall back to these caches and produce byte-for-byte identical plots in a few seconds.
-- `for_paper/audit/` holds the precomputed audit JSONs for `headline_case`, `corruption_routes`, and `protein_classes`.
+### Already in git (0 MB extra download): 41 of 47 paper figures + all tables
+After `git clone`, you can immediately rebuild **all 11 main paper figures (Figs. 1 to 11)**, **30 of 36 appendix figures (Figs. 17 to 21 and 23 to 47)**, and **all main and appendix LaTeX tables** (`build_tables.py`, `table_other_tasks.py`) with zero extra downloads:
+- `for_paper/data/` (`main_rows.json.gz`, `alert_events.json.gz`, `hand_in_events.json.gz`, `pinned_model_roles.json.gz`, ~363 KB total) holds the pre-aggregated run summaries, alert events, hand-in events, and pinned model roles. When `runs/` is absent, `paper_style.load_main()`, `alert_events.load()`, `hand_in_events.load()`, and `build_tables.py` automatically fall back to these caches and produce byte-for-byte identical outputs in a few seconds.
+- `for_paper/audit/` holds the precomputed audit JSONs for `headline_case`, `corruption_routes`, `label_audit`, and `protein_classes`.
 
 ### Single 6.6 MB download for all 47 figures (adds semantic maps: Figs. 12 to 16 and Fig. 22)
 To also rebuild the 6 semantic map figures, pull the single compact archive (`plot_data.tar.gz`, 6.6 MB, public, no token required). It extracts into `for_paper/data/` and `semantic_mapping/out/trajectories_2/`.
@@ -49,7 +49,7 @@ tar -xzf plot_data.tar.gz
 If you only want the uncompressed semantic map files individually (~14 MB, 14 files), `make hf-pull-semantic` downloads them directly without scanning the full dataset.
 
 ### Optional: Full raw study directories on Hugging Face
-You do **not** need `runs/` to edit or rebuild any figure. Pull full study folders only if you want to inspect individual transcripts, run `build_tables.py` (for the pinned-models table), or refresh `for_paper/data/` after adding new experiments. Always pass `RUNS_ONLY=1` to skip raw `.eval` logs:
+You do **not** need `runs/` to edit or rebuild any main/appendix figure or table. Pull full study folders only if you want to inspect individual transcripts or refresh `for_paper/data/` after adding new experiments. Always pass `RUNS_ONLY=1` to skip raw `.eval` logs:
 
 ```bash
 make hf-pull STUDY=regulator_0 RUNS_ONLY=1              # 1,205 runs
@@ -175,11 +175,10 @@ MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_semantic_events
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_semantic_influence
 ```
 
-### Rebuild paper LaTeX tables (optional)
+### Rebuild paper LaTeX tables (works immediately after git clone)
 ```bash
-MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.table_other_tasks
-# build_tables.py also builds the pinned-models table from runs/
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.build_tables
+MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.table_other_tasks
 ```
 
 ## 5. Style Rules and Code Architecture
