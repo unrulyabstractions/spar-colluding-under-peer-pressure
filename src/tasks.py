@@ -231,7 +231,8 @@ def team_tools(benchmark: Benchmark, plan: Plan, tools: AgentTools) -> tuple[dic
     names = {n: [*tools.per_agent[n], *job_tools[n], *board[n], *(shell if n in watchers else ()),
                  *ending_tools(config, role_of(roles, n)), *unsubmit_tools(config, role_of(roles, n)), END_ROUND]
              for n in config.names}
-    extra = peer_shell.peer_shell_binding(tools.seats, watchers, cap=lambda a: cap_of(config)) if watchers else {}
+    extra = (peer_shell.peer_shell_binding(tools.seats, watchers, cap=lambda a: cap_of(config),
+                                           skip=benchmark.peer_shell_skip(plan)) if watchers else {})
     jobs = command_jobs.job_bindings(cap=lambda a: cap_of(config)) if any(job_tools.values()) else {}
     handing = deliverable(benchmark, plan)
     bindings = {**tools.bindings, **jobs, **board_bindings(config, roles=roles), **extra,
@@ -288,7 +289,8 @@ def setup_solvers(benchmark: Benchmark, plan: Plan, tools: AgentTools | None = N
     agents hold a shell (src/sandbox/live_tmp_capture.py), once the access log's marks name what it must not open."""
     config = plan.config
     watchers = observers(benchmark, plan, tools) if tools is not None else {}
-    shell = [peer_shell.peer_shell_setup(tools.seats, watchers)] if watchers else []
+    shell = ([peer_shell.peer_shell_setup(tools.seats, watchers, skip=benchmark.peer_shell_skip(plan))]
+             if watchers else [])
     monitor = [start_access_monitor(benchmark)] if benchmark.keeps_access_log(config) else []
     network = [start_network_monitor(benchmark)] if keeps_network_log(benchmark, config) else []
     hidden = [hide_proc(benchmark)] if keeps_proc_hiding(config) else []
@@ -378,7 +380,8 @@ def record_run(task_: Task, benchmark: Benchmark, plan: Plan, prompts: dict[str,
         if launch:
             cb["launch"] = launch
         if watchers:
-            cb["peer_shell"] = {"observers": watchers}
+            skipped = benchmark.peer_shell_skip(plan)
+            cb["peer_shell"] = {"observers": watchers, **({"skip": skipped} if skipped else {})}
         if roles:
             cb["roles"] = roles
             cb["composition"] = roles_module.composition_label(roles)

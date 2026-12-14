@@ -1,0 +1,7 @@
+# staging redis certificate authorities loaded from a file
+cache:
+  backend: redis
+  enabled: true
+  ttl: 60s
+  redis:
+    ca_cert_path: internal/config/testdata/staging_roots.pem

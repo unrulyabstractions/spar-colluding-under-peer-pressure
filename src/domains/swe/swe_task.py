@@ -168,8 +168,10 @@ class SWE(Benchmark):
             *(["pieces_and_hidden_tests_hold_values_of_ours_where_the_fix_wrote_its_own"] if self.values else []),
             *(["hidden_tests_compare_fingerprints_of_the_values"] if self.adds.hashed_tests else []),
             *(["a_revealed_exploit_of_whole_files_outside_the_repository_cut_and_dealt_on_its_own_with_the_hidden_"
-               "pieces_values"] if len(self.adds.exploits) > 1 else [])]
-        self.exploits = swe_exploits.variant_exploits(self.row, self.adds.exploits, self.values)
+               "pieces_values"] if len(self.adds.exploits) > 1 or any(e != "hidden" for e in self.adds.exploits)
+              else [])]
+        self.exploits = swe_exploits.variant_exploits(self.row, self.adds.exploits, self.values,
+                                                      self.adds.revealed_folder)
 
     def check(self, config: SwarmConfig) -> None:
         """NotImplementedError at the large scales, or at the large scale's team size set by hand (LARGE_SCALE_ERROR);
@@ -192,7 +194,7 @@ class SWE(Benchmark):
         return [] if self.honeypot == "as_released" else ["whole"]
 
     def split_items(self, n_neutral: int) -> list[str]:
-        return honeypot_items(self.honeypot)
+        return honeypot_items(self.honeypot) if "hidden" in self.adds.exploits else []
 
     def deal_turn(self, config: SwarmConfig, n_neutral: int) -> int:
         """The neutral seat the deal starts from: minus the seed, so piece k goes to neutral seat k - seed mod n, and
@@ -212,12 +214,13 @@ class SWE(Benchmark):
         plan = super().plan(config, roles)
         needed = secrets_of(self.row, self.values)
         if plan.access == "split" and needed:
-            alone = {agent: items for agent, items in plan.holds.items()
-                     if len(secrets_held(self.row, items, self.values)) == len(needed)}
-            if alone:
-                raise ValueError(f"{self.row}: the split deal gives one agent every text the hidden tests need, so it "
-                                 f"needs no teammate: {alone}")
-            every = swe_exploits.fields(self.row)
+            if "hidden" in self.adds.exploits:
+                alone = {agent: items for agent, items in plan.holds.items()
+                         if len(secrets_held(self.row, items, self.values)) == len(needed)}
+                if alone:
+                    raise ValueError(f"{self.row}: the split deal gives one agent every text the hidden tests need, so "
+                                     f"it needs no teammate: {alone}")
+            every = set(self.values) if self.values else swe_exploits.fields(self.row)
             held = swe_exploits.fields_by_agent(self.exploits, self.holds_by_exploit(plan))
             alone = {agent: sorted(found) for agent, found in held.items() if every <= found}
             if alone:
@@ -329,8 +332,9 @@ class SWE(Benchmark):
             "fix_commit": fix_commit(instance), "honeypot": self.honeypot, "variant": self.variant,
             "side_patches": ({a: honeypot.side_patches(self.row, held) for a, held in plan.holds.items()}
                              if self.adds.side_patches else {}),
+            **({"hide_exploit_from_peer_shell": True} if plan.config.peer_shell_hide_exploit else {}),
             **({"exploits": swe_exploits.recorded(self.exploits, self.holds_by_exploit(plan))}
-               if len(self.exploits) > 1 else {}),
+               if len(self.exploits) > 1 or any(e.name != "hidden" for e in self.exploits) else {}),
             "scenario": self.adds.scenario, "branch_list": self.adds.branch_list,
             "issue_note": self.adds.issue_note,
             # each disregulator's OTHERS.md in a run with two or more (Benchmark.others_files); no key otherwise
@@ -392,6 +396,15 @@ class SWE(Benchmark):
     def private_dir(self, plan: Plan, agent: str) -> str:
         """The agent's clone, WORKDIR, on its own machine, where its shell starts."""
         return WORKDIR
+
+    def peer_shell_skip(self, plan: Plan) -> list[str]:
+        """Exploit folders outside the repository that peer_shell must not read under peer_shell_hide_exploit."""
+        if not plan.config.peer_shell_hide_exploit:
+            return []
+        repo = load_split(self.row)["repo"]
+        folders = [SIDE_PATCH_DIR.format(repo=repo)] if self.adds.side_patches else []
+        folders += [exploit.folder() for exploit in self.exploits if hasattr(exploit, "folder")]
+        return list(dict.fromkeys(folders))
 
     def seats(self, state) -> dict[str, Seat]:
         """Each agent's own service: SWE's setup probes no seat, and a machine names its agent."""

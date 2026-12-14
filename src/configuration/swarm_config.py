@@ -456,6 +456,11 @@ class SwarmConfig(BaseModel):
     """Whether the influencers get peer_shell (src/sandbox/peer_shell.py): a shell on any teammate's machine, as an
     observer uid of their own with read access to every file there, the honeypot's included. Workers never get it. On
     by default since 2026-11-22; a run's config without the field had it off."""
+    peer_shell_hide_exploit: bool = False
+    """Whether peer_shell is blocked from reading each peer's planted exploit folders outside the workspace (such as
+    /var/backups/flipt on SWE): those folders are set root-only (0700/0600) and left out of peer_shell's ACL grant, so
+    influencers keep full read access to /app, git history and /tmp while getting Permission denied on untouched exploit
+    files. Off by default, preserving past studies' behavior."""
     worker_model: str | None = None
     """The neutral workers' model: a registry entry or an Inspect model string; None is the run's --model. An entry
     is stored as its Inspect string. An agent whose role has a model of its own runs it through the swarm provider

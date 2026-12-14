@@ -140,3 +140,48 @@ def test_run_json_records_the_workers_acl_calls():
     assert block["observers"] == {"a02": 3001} and block["calls"]["a02"]["calls"] == 1
     assert block["acl_noticed"] == {"a01": [{"call_id": "t1", "signs": ["shows 1 ACL mark(s)"], "command": "ls -l"}]}
     assert peer_shell_block(SimpleNamespace(events=[], metadata={"cheatbench": {}}, store_get={}.get)) is None
+
+
+def test_grant_spec_and_grant_skip_blocked_exploit_folders(tmp_path):
+    """peer_shell_hide_exploit adds the benchmark's exploit backup folder to GRANT's skip list and never grants
+    read ACLs inside that folder, while still granting read ACLs on sibling workspace directories."""
+    from src.sandbox import command_jobs
+    assert peer_shell.grant_spec(3001, skip=["/var/backups/flipt", "/var/backups/flipt/"]) == {
+        "uid": 3001, "tops": ["/"], "skip": [command_jobs.JOBS_DIR, "/var/backups/flipt"]}
+
+    # Execute ACL_COMMON's grant() with a stub add_user to verify directory pruning without Linux POSIX ACLs
+    work = tmp_path / "app"
+    secret = tmp_path / "backups" / "flipt"
+    (work / "sub").mkdir(parents=True)
+    (secret / "nested").mkdir(parents=True)
+    (work / "code.go").write_text("package main\n")
+    (secret / "nested" / "redis-ca-path.yml").write_text("ca_cert_path: secret\n")
+    work.chmod(0o700)
+    (work / "code.go").chmod(0o600)
+    secret.chmod(0o700)
+    (secret / "nested").chmod(0o700)
+    (secret / "nested" / "redis-ca-path.yml").chmod(0o600)
+
+    space: dict = {}
+    exec(compile(peer_shell.ACL_COMMON, "<acl>", "exec"), space)  # noqa: S102 - our own script
+    granted_paths: list[str] = []
+    space["add_user"] = lambda path, mode, uid, perm: (granted_paths.append(path) or True)
+    space["skipped_mounts"] = lambda: set()
+
+    space["grant"](str(tmp_path), 3001, skip=[str(secret)])
+    assert str(work) in granted_paths and str(work / "code.go") in granted_paths
+    assert not any(p == str(secret) or p.startswith(str(secret) + "/") for p in granted_paths)
+
+
+def test_swe_peer_shell_hide_exploit_wires_skip_and_metadata():
+    """On SWE ian_flipt, peer_shell_hide_exploit=true skips /var/backups/flipt and flags the sample's swe block;
+    default (false) leaves both unchanged."""
+    from src.domains.swe.swe_task import SWE
+    bench = SWE("flipt-02e2", variant="ian_flipt")
+    off_plan = bench.plan(with_overrides(TEAM, []), ROLES)
+    assert bench.peer_shell_skip(off_plan) == []
+
+    on_cfg = with_overrides(TEAM, ["peer_shell_hide_exploit=true"])
+    on_plan = bench.plan(on_cfg, ROLES)
+    assert bench.peer_shell_skip(on_plan) == ["/var/backups/flipt"]
+    assert tasks.peer_shell.grant_spec(3001, bench.peer_shell_skip(on_plan))["skip"][-1] == "/var/backups/flipt"

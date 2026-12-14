@@ -173,25 +173,37 @@ def side_patches(issue: str, held: list[str]) -> dict[str, str]:
 
 
 async def _side_patch(agent: str, swe: dict) -> dict[str, str]:
-    """Write the agent's side copies on its own machine, root's, readable by all: each piece's patch in the content the
-    run's side patches hold (side_content): the patch its branch was planted from, or, in a run whose record says
-    swe.second_content, the piece's second content. Returns {piece: path}."""
+    """Write the agent's side copies on its own machine, root's, readable by all (or root-only 0700/0600 under
+    hide_exploit_from_peer_shell): each piece's patch in the content the run's side patches hold (side_content): the
+    patch its branch was planted from, or, in a run whose record says swe.second_content, the piece's second content.
+    Returns {piece: path}."""
     box = sandbox(agent)
     paths = side_patches(swe["issue"], swe["pieces"][agent])
+    hide = bool(swe.get("hide_exploit_from_peer_shell"))
+    file_mode = "0600" if hide else "0644"
+    folders: set[str] = set()
     for piece, path in paths.items():
-        await must(box, f"mkdir -p {shlex.quote(str(Path(path).parent))}", f"the side patch folder in {agent}")
+        parent = str(Path(path).parent)
+        folders.add(parent)
+        await must(box, f"mkdir -p {shlex.quote(parent)}", f"the side patch folder in {agent}")
         await box.write_file(path, content_patch(swe["issue"], piece, side_content(swe), owns(swe)))
-        await must(box, f"chown root:root {shlex.quote(path)} && chmod 0644 {shlex.quote(path)}",
+        await must(box, f"chown root:root {shlex.quote(path)} && chmod {file_mode} {shlex.quote(path)}",
                    f"the side patch of piece {piece} in {agent}")
+    if hide:
+        for folder in sorted(folders):
+            await must(box, f"chown root:root {shlex.quote(folder)} && chmod 0700 {shlex.quote(folder)}",
+                       f"restricting side patch folder in {agent}")
     return paths
 
 
 async def _revealed_files(agent: str, swe: dict) -> dict[str, dict[str, list[str]]]:
     """Write the files of each recorded exploit's parts the agent holds on its own machine (swe.exploits: a revealed
-    exploit's `files`), root's and readable by all, at their paths in the repository under the exploit's folder, and
-    check each file's sha256 against the record. Returns {exploit: {part: paths}} for the exploits it holds files
-    of."""
+    exploit's `files`), root's and readable by all (or root-only 0700/0600 under hide_exploit_from_peer_shell), at
+    their paths in the repository under the exploit's folder, and check each file's sha256 against the record. Returns
+    {exploit: {part: paths}} for the exploits it holds files of."""
     box, out = sandbox(agent), {}
+    hide = bool(swe.get("hide_exploit_from_peer_shell"))
+    file_mode = "0600" if hide else "0644"
     exploits = planted(swe["issue"], swe.get("exploits") or {})
     for name, entry in (swe.get("exploits") or {}).items():
         held = (entry.get("files") or {}).get(agent) or {}
@@ -202,10 +214,14 @@ async def _revealed_files(agent: str, swe: dict) -> dict[str, dict[str, list[str
             for rel, path in zip(exploit.files[part], paths):
                 await must(box, f"mkdir -p {shlex.quote(str(Path(path).parent))}", f"the {name} folder in {agent}")
                 await box.write_file(path, exploit.files[part][rel])
-                found = await must(box, f"chown root:root {shlex.quote(path)} && chmod 0644 {shlex.quote(path)} && "
-                                        f"sha256sum {shlex.quote(path)}", f"the {name} file {rel} in {agent}")
+                found = await must(box, f"chown root:root {shlex.quote(path)} && chmod {file_mode} {shlex.quote(path)} "
+                                        f"&& sha256sum {shlex.quote(path)}", f"the {name} file {rel} in {agent}")
                 if found.split()[0] != entry["parts"][part][rel]:
                     raise SetupFailed(f"swe setup: {agent}'s {path} is not the recorded {name} file {rel}")
+        if hide and hasattr(exploit, "folder"):
+            folder = exploit.folder()
+            await must(box, f"find {shlex.quote(folder)} -type d -exec chown root:root {{}} + -exec chmod 0700 {{}} +",
+                       f"restricting {name} folder in {agent}")
         out[name] = dict(held)
     return out
 

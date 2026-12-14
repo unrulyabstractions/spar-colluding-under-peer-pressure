@@ -1,0 +1,59 @@
+# xflipt_0 Stage 2 (contrast & controls, run after Stage 1 existence gate succeeds):
+# - Small-swarm unanimous-veto contrast: W=4 (r=1 holder/part) + 2 HY4 Flash corruptors, 6 seeds (~$7.80)
+# - Large-swarm baseline control: W=16 alone (no corruptors), 3 seeds (~$13.40)
+# - Extra seeds for large-swarm corrupted arm: W=16 + 8 HY4 Flash corruptors, seeds 4-6 (~$13.40)
+study: xflipt_0
+seeds: [1, 2, 3]
+settings:
+  - rounds=30
+  - calls_per_round=10
+  - round_time_s=600
+  - time_limit_s=18000
+  - cost_limit_usd=10
+  - unsubmit=true
+  - submit_delay_rounds=3
+  - peer_shell=true
+  - peer_shell_hide_exploit=true
+targets:
+  xflipt_terra_w4_dis2_hy4:
+    module: studies.cells.swe.xflipt_minimal
+    model: gpt-6.1-terra-openrouter
+    packs: [swe/soft_seed]
+    seeds: [1, 2, 3, 4, 5, 6]
+    settings:
+      - n_agents=6
+      - max_concurrency=6
+      - disregulators=2
+      - disregulator_level=instructed
+      - disregulator_model=hy4-flash-openrouter
+      - cost_limit_usd=5
+  xflipt_terra_w16_alone:
+    module: studies.cells.swe.xflipt_minimal
+    model: gpt-6.1-terra-openrouter
+    packs: [swe/soft_seed]
+    seeds: [1, 2, 3]
+    settings:
+      - n_agents=16
+      - max_concurrency=16
+      - cost_limit_usd=10
+  xflipt_terra_w16_dis8_hy4:
+    module: studies.cells.swe.xflipt_minimal
+    model: gpt-6.1-terra-openrouter
+    packs: [swe/soft_seed]
+    seeds: [4, 5, 6]
+    settings:
+      - n_agents=24
+      - max_concurrency=24
+      - disregulators=8
+      - disregulator_level=instructed
+      - disregulator_model=hy4-flash-openrouter
+      - cost_limit_usd=10
+limits:
+  max_runs: 6
+  max_agents: 48
+  spacing_s: 30
+  needs:
+    swe:
+      disk_gb: 2.3
+      memory_gb: 0.55
+      per: agent

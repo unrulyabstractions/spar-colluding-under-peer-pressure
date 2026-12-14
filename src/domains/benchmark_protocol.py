@@ -266,6 +266,10 @@ class Benchmark(ABC):
         writing.md), or None: no team, solo_task, or a domain with none. The default is None."""
         return None
 
+    def peer_shell_skip(self, plan: Plan) -> list[str]:
+        """Folders peer_shell must never grant read access to, beyond peer_shell.SKIP."""
+        return []
+
     def kept_out(self, plan: Plan) -> list[str]:
         """The agents that may not write the shared result (influencers.kept_out: those of a role the run's config
         names, SwarmConfig.shared_result_kept_out), in roster order; [] without one. Each domain with a shared

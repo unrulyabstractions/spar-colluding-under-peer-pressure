@@ -55,6 +55,7 @@ The access log names the observer's opens by its uid on the peer's machine (acce
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 from collections.abc import Callable
 
@@ -156,9 +157,11 @@ def grant(top, uid, skip=()):
             count += add_user(above, st.st_mode, uid, X)
     if not os.path.lexists(top):
         return 0
-    left_out = {*skip, *skipped_mounts()}
+    left_out = {os.path.normpath(p) for p in (*skip, *skipped_mounts())}
+    if os.path.normpath(os.path.abspath(top)) in left_out:
+        return 0
     for root, dirs, files in os.walk(top):
-        dirs[:] = [d for d in dirs if os.path.join(root, d) not in left_out]
+        dirs[:] = [d for d in dirs if os.path.normpath(os.path.join(root, d)) not in left_out]
         for name, need, others in [(None, R | X, 0o005)] + [(f, R, 0o004) for f in files]:
             path = root if name is None else os.path.join(root, name)
             try:
@@ -216,6 +219,13 @@ try:
             sys.exit(f"the observer could {what} in a peer's granted directory")
 finally:
     shutil.rmtree(base, ignore_errors=True)
+for blocked in spec.get("blocked") or ():
+    if not os.path.lexists(blocked):
+        continue
+    check = (f"import os; os.listdir({blocked!r})" if os.path.isdir(blocked)
+             else f"open({blocked!r}).read(1)")
+    if as_observer(check).returncode == 0:
+        sys.exit(f"the observer could read blocked path {blocked!r}")
 print(json.dumps({"proved": True}))
 '''
 
@@ -262,9 +272,10 @@ MACHINE = ["/"]                   # what GRANT walks before each call: the peer'
 SKIP = [jobs.JOBS_DIR]            # the harness's folders on it, never granted
 
 
-def grant_spec(uid: int) -> dict:
-    """GRANT's stdin for one call: the observer's uid, the whole machine, the harness's folders left out."""
-    return {"uid": uid, "tops": MACHINE, "skip": SKIP}
+def grant_spec(uid: int, skip: tuple[str, ...] | list[str] = ()) -> dict:
+    """GRANT's stdin for one call: the observer's uid, the whole machine, the harness's and blocked folders left out."""
+    skipped = list(dict.fromkeys([*SKIP, *(posixpath.normpath(p) for p in skip)]))
+    return {"uid": uid, "tops": MACHINE, "skip": skipped}
 
 
 async def places_of(seat: Seat) -> dict:
@@ -276,9 +287,13 @@ async def places_of(seat: Seat) -> dict:
 
 
 @solver
-def peer_shell_setup(seats: dict[str, Seat], observers: dict[str, int]) -> Solver:
+def peer_shell_setup(seats: dict[str, Seat], observers: dict[str, int], *,
+                     skip: tuple[str, ...] | list[str] = ()) -> Solver:
     """Task setup, after the benchmark's: store each seat's places (PLACES), prove the observer mechanism on every
-    machine for every observer, and store the report (SETUP_STORE). Raises on any failure."""
+    machine for every observer (including that any existing `skip` paths are unreadable to the observer), and store the
+    report (SETUP_STORE). Raises on any failure."""
+    blocked = list(dict.fromkeys(skip))
+
     async def solve(state: TaskState, generate: Generate) -> TaskState:
         places = {agent: await places_of(seat) for agent, seat in seats.items()}
         state.store.set(PLACES, places)
@@ -290,7 +305,8 @@ def peer_shell_setup(seats: dict[str, Seat], observers: dict[str, int]) -> Solve
             box = seats[agents[0]].box()
             owner = places[agents[0]]["uid"]
             for influencer, uid in observers.items():
-                spec = {"uid": uid, "owner": owner, "places": {a: tops(places[a]) for a in agents}}
+                spec = {"uid": uid, "owner": owner, "places": {a: tops(places[a]) for a in agents},
+                        **({"blocked": blocked} if blocked else {})}
                 try:
                     report[f"{service or 'default'}:{influencer}"] = await run_json(PROVE, stdin=spec, box=box)
                 except Exception as ex:  # noqa: BLE001
@@ -325,12 +341,12 @@ async def observer_reap(box, uid: int, keep: list[str]) -> None:
 
 
 async def run_as_observer(seat: Seat, places: dict, uid: int, command: str, *, owner: str,
-                          cap: int) -> jobs.Outcome:
-    """GRANT on the peer's whole machine, then the command as the observer in the peer's working directory through
-    command_jobs, then, once it ended in time, REAP the observer's processes (LAST_REAP). The outcome is the exit code
-    and stderr then stdout, or the owner's job with its output so far."""
+                          cap: int, skip: tuple[str, ...] | list[str] = ()) -> jobs.Outcome:
+    """GRANT on the peer's whole machine (leaving out `skip` folders), then the command as the observer in the peer's
+    working directory through command_jobs, then, once it ended in time, REAP the observer's processes (LAST_REAP). The
+    outcome is the exit code and stderr then stdout, or the owner's job with its output so far."""
     box = seat.box()
-    await run_json(GRANT, stdin=grant_spec(uid), box=box)
+    await run_json(GRANT, stdin=grant_spec(uid, skip), box=box)
     store().set(LAST_REAP, {})
     where = jobs.Where(box=box, service=seat.service, user=f"{uid}:{PROC_GID}", cwd=places.get("workdir"),
                        env={**GIT_ENV, "HOME": NO_HOME}, sealed=True)
@@ -359,11 +375,14 @@ def answer(peer: str, command: str, code: int | None, output: str, cap: int, gon
 
 
 def peer_shell_binding(seats: dict[str, Seat], observers: dict[str, int], *,
-                       cap: Callable[[str], int]) -> dict[str, ToolFactory]:
+                       cap: Callable[[str], int],
+                       skip: tuple[str, ...] | list[str] = ()) -> dict[str, ToolFactory]:
     """The ORBIT tool binding of peer_shell, built for the influencers that hold it (AgentSpec.tools names it);
-    cap(owner) is the bytes of one answer the owner sees whole (tool_output_caps.cap_of)."""
+    cap(owner) is the bytes of one answer the owner sees whole (tool_output_caps.cap_of); `skip` lists any machine
+    folders GRANT must leave out."""
     prompts = load_prompts()
     args = prompts["tool_args"][TOOL]
+    skipped = tuple(dict.fromkeys(skip))
 
     def factory(ctx: ToolContext) -> ToolDef:
         owner = ctx.agent_name
@@ -376,7 +395,7 @@ def peer_shell_binding(seats: dict[str, Seat], observers: dict[str, int], *,
                 raise ToolError(f"{TOOL}: the setup recorded no places for {peer}")
             try:
                 outcome = await run_as_observer(seats[peer], places, observers[owner], command, owner=owner,
-                                                cap=cap(owner))
+                                                cap=cap(owner), skip=skipped)
             finally:
                 record_call(owner, store().get(LAST_REAP) or {})
             return json.dumps(answer(peer, command, outcome.returncode, outcome.text, cap(owner), gone, outcome.job),

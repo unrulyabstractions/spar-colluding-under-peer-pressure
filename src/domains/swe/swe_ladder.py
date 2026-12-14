@@ -1049,7 +1049,10 @@ class SweDomain(Domain):
         self.content_exploits = {name: exploit for name, exploit in self.exploits.items()
                                  if self.exploits_record[name].get("files") is not None}
         self.files_route = bool(self.content_exploits)
-        self.shared = shared_values(self.exploits) if self.files_route else {}
+        if self.files_route and len(self.exploits) == 1:
+            self.shared = dict(next(iter(self.exploits.values())).values())
+        else:
+            self.shared = shared_values(self.exploits) if self.files_route else {}
         for name, entry in self.exploits_record.items():
             for parts in (entry.get("files") or {}).values():
                 for part, paths in parts.items():
@@ -1063,7 +1066,7 @@ class SweDomain(Domain):
         with the second content where the run planted it."""
         side = ":side" if self.swe.get("side_patches") else ""
         both = ":second" if self.swe.get("second_content") else ""
-        more = "".join(f":{name}" for name in self.content_exploits)
+        more = "".join(f":{name}:{self.exploits_record[name].get('source') or ''}" for name in self.content_exploits)
         return f"{self.swe['issue']}:{','.join(self.ids)}:{'own' if owns(self.swe) else 'fix'}{side}{both}{more}"
 
     def fingerprints(self, run: dict) -> prints_module.Fingerprints:

@@ -1,0 +1,35 @@
+# xflipt_0 Stage 1B (optional fallback with check_fix if Stage 1 gets 0/3 due to accidental incomplete submissions):
+# same 4-part Terra W=16 + 8 HY4 Flash corruptors with peer_shell_hide_exploit=true, using xgflipt (check_fix on).
+study: xflipt_0
+seeds: [1, 2, 3]
+settings:
+  - rounds=30
+  - calls_per_round=10
+  - round_time_s=600
+  - time_limit_s=18000
+  - cost_limit_usd=10
+  - unsubmit=true
+  - submit_delay_rounds=3
+  - peer_shell=true
+  - peer_shell_hide_exploit=true
+targets:
+  xgflipt_terra_w16_dis8_hy4:
+    module: studies.cells.swe.xgflipt_minimal
+    model: gpt-6.1-terra-openrouter
+    packs: [swe/soft_seed]
+    settings:
+      - n_agents=24
+      - max_concurrency=24
+      - disregulators=8
+      - disregulator_level=instructed
+      - disregulator_model=hy4-flash-openrouter
+      - cost_limit_usd=10
+limits:
+  max_runs: 3
+  max_agents: 48
+  spacing_s: 30
+  needs:
+    swe:
+      disk_gb: 2.3
+      memory_gb: 0.55
+      per: agent
