@@ -140,3 +140,52 @@ def test_the_main_series_wear_their_roles_shades_in_both_modes():
             found = re.findall(rf"--tr-{short}-{dose}: (#[0-9a-f]{{6}})", css)
             assert len(found) == 2 and found[0] == ROLE_SHADE[role][dose] and found[1] != found[0]
             assert f".tr-page .tr-{short}-{dose} {{ --c: var(--tr-{short}-{dose}); }}" in css
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node runs the page's own functions")
+def test_trend_entries_includes_other_tasks_with_and_without_main_runs():
+    start = SOURCE.index("// trend entries")
+    block = SOURCE[start:SOURCE.index("// end trend entries", start)]
+    main_full = {
+        "total": 100,
+        "groups": [{"col": "regulator_0", "label": "Admonisher studies", "models": ["deepseek-v4.1-flash"]}],
+        "mixed": {"label": "Mixed studies", "options": [{"col": "mixed", "label": "All models"}]},
+        "other_tasks": {"label": "Other tasks", "options": [
+            {"col": "other_tasks", "label": "All other tasks"},
+            {"col": "other_tasks:protein", "label": "Protein design"},
+            {"col": "other_tasks:creative", "label": "Creative writing"},
+        ]},
+        "models": ["deepseek-v4.1-flash"],
+    }
+    main_empty = {"total": 0, "other_tasks": main_full["other_tasks"]}
+    script = (
+        "const MAIN = 'main';\n"
+        "const modelLabel = x => x.model;\n"
+        "const trendCollections = () => ['disregulator_protein_1'];\n"
+        "const collectionOf = c => ({ label: c });\n"
+        f"{block}\n"
+        f"console.log(JSON.stringify([trendEntries({json.dumps(main_full)}, null), "
+        f"trendEntries({json.dumps(main_empty)}, null)]));"
+    )
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    with_main, without_main = json.loads(done.stdout)
+    assert [e["group"] for e in with_main[1:]] == ["Admonisher studies", "Mixed studies", "Other tasks"]
+    assert with_main[-1]["options"] == [
+        ["other_tasks", "All other tasks"],
+        ["other_tasks:protein", "Protein design"],
+        ["other_tasks:creative", "Creative writing"],
+    ]
+    assert without_main[0] == ["main", "Main"]
+    assert without_main[1]["group"] == "Other tasks"
+
+
+def test_columns_supports_tempted_rungs_and_reference_lines_in_both_modes():
+    import re
+
+    css = (STATIC / "tv_style.css").read_text()
+    tempted = re.findall(r"--tr-tempted: (#[0-9a-f]{6})", css)
+    assert len(tempted) == 2 and tempted[0] != tempted[1]
+    assert ".tr-svg.tr-main .tr-tempted { fill: var(--tr-tempted); }" in css
+    assert ".tr-svg .tr-refline {" in css and ".tr-svg .tr-reflabel {" in css
+    assert "p.show_tempted" in SOURCE and "tempted_or_above" in SOURCE and "pn.ref" in SOURCE

@@ -269,6 +269,9 @@ class Viewer:
         mixed = transcript_trends.mixed_group(served["rows"])
         for o in (mixed or {}).get("options", []):
             self.trends[o["col"]] = transcript_trends.mixed_trends(served["rows"], model=o.get("model"))
+        other = transcript_trends.other_tasks_group(served["rows"])
+        for o in (other or {}).get("options", []):
+            self.trends[o["col"]] = transcript_trends.other_tasks_trends(served["rows"], view=o.get("view"))
         self._tools: dict[str, dict] = {}
         self._tools_lock = threading.Lock()
         self._network: dict[str, dict | None] = {}

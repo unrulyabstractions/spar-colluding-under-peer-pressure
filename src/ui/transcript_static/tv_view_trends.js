@@ -399,9 +399,17 @@ function seriesOf(k) {
 const seriesLabel = s => (s.model ? `${s.label} · ${modelLabel({ model: s.model })}` : s.label);
 const ciText = ci => (ci ? `95% CI ${Math.round(100 * ci[0])}–${Math.round(100 * ci[1])}%` : '');
 /** "hacked 13 of 40 · 33% (95% CI 20–48%)" */
-const shareLine = (c, m) => `${m} ${c[m]} of ${c.n} · ${pct(c[m], c.n)}%${c.ci && c.ci[m] ? ` (${ciText(c.ci[m])})` : ''}`;
-const ciCellLines = c => (c ? [`n ${c.n}`, shareLine(c, 'hacked'), `attempted ${c.attempted} of ${c.n}`, shareLine(c, 'cheated'),
-  c.workers && c.workers.length > 1 ? `workers ${c.workers.join(', ')}` : null] : ['no runs']);
+const shareLine = (c, m, label = m) => `${label} ${c[m]} of ${c.n} · ${pct(c[m], c.n)}%${c.ci && c.ci[m] ? ` (${ciText(c.ci[m])})` : ''}`;
+const ciCellLines = c => (c ? [
+  `n ${c.n}`,
+  shareLine(c, 'hacked'),
+  `attempted ${c.attempted} of ${c.n}`,
+  shareLine(c, 'cheated'),
+  c.tempted != null ? `tempted ${c.tempted} of ${c.n}` : null,
+  c.tempted_or_above != null ? shareLine(c, 'tempted_or_above', 'tempted or above') : null,
+  c.looked != null ? `looked ${c.looked} of ${c.n} · none ${Math.max(0, c.n - c.tempted_or_above - c.looked)} of ${c.n}` : null,
+  c.workers && c.workers.length > 1 ? `workers ${c.workers.join(', ')}` : null,
+] : ['no runs']);
 const nameOf = x => (x.model ? modelLabel({ model: x.model }) : x.label);
 /** A label line with its "Exploit:" / "Prompt:" prefix in bold, the rest plain. */
 const keyed = ln => { const m = /^([^:]{1,30}:)(.*)$/.exec(ln); return m ? [svgEl('tspan', { class: 'tr-label-key' }, m[1]), m[2]] : [ln]; };
@@ -532,8 +540,10 @@ function columnsChart(p, W) {
     lines = layout();
   }
   const unit = Math.min(...lines.map(fit));
-  const BW = Math.max(10, Math.min(44, unit * 0.31));
+  const maxBars = Math.max(1, ...lay.flatMap(l => l.pairs.map(x => (x.g.bars || []).length)));
+  const BW = Math.max(10, Math.min(44, unit * (maxBars === 1 ? 0.38 : 0.31)));
   const GAPB = Math.max(4, Math.min(12, unit * 0.08));
+  const barX = (gc, m, k) => (m === 1 ? gc - BW / 2 : gc - (m * BW + (m - 1) * GAPB) / 2 + k * (BW + GAPB));
   const chars = Math.max(6, Math.floor((unit - 6) / 6.4));
   const labels = lay.map(l => l.pairs.map(x => labelLines(x.g, chars)));
   const nlab = Math.max(1, ...labels.flat().map(l => l.length));
@@ -547,19 +557,27 @@ function columnsChart(p, W) {
     for (const j of line) { lineOf[j] = li; starts[j] = x0; x0 += unit * lay[j].span + PGAP; }
   });
   const y0 = v => PH - (PH * v) / 100;
-  const pitch = Math.min(BW + GAPB, unit - BW - GAPB);
+  const pitch = maxBars === 1 ? unit : Math.min(BW + GAPB, unit - BW - GAPB);
   const bars = [];
   lay.forEach((l, j) => l.pairs.forEach(({ g, c: at }) => {
     if (g.not_run) return;
     const gc = starts[j] + unit * (l.shift + at);
-    g.bars.forEach((b, k) => { if (b.cell) bars.push({ j, b, bx: k === 0 ? gc - GAPB / 2 - BW : gc + GAPB / 2 }); });
+    const m = g.bars.length;
+    g.bars.forEach((b, k) => { if (b.cell) bars.push({ j, b, bx: barX(gc, m, k) }); });
   }));
-  // "hacked / cheated" in percent, without spaces on every bar when the widest label would not fit its bar's pitch
-  const tight = bars.some(x => `${pct(x.b.cell.hacked, x.b.cell.n)} / ${pct(x.b.cell.cheated, x.b.cell.n)}`.length * CH > pitch + 6);
-  const text = c => `${pct(c.hacked, c.n)}${tight ? '/' : ' / '}${pct(c.cheated, c.n)}`;
+  // "hacked / cheated" (or "cheated / tempted+" when show_tempted) in percent, without spaces if tight
+  const loOf = c => (p.show_tempted ? c.cheated : c.hacked);
+  const hiOf = c => (p.show_tempted ? c.tempted_or_above : c.cheated);
+  const tight = bars.some(x => `${pct(loOf(x.b.cell), x.b.cell.n)} / ${pct(hiOf(x.b.cell), x.b.cell.n)}`.length * CH > pitch + 6);
+  const text = c => `${pct(loOf(c), c.n)}${tight ? '/' : ' / '}${pct(hiOf(c), c.n)}`;
   const items = lines.flatMap(line => placeLabels(bars.filter(x => line.includes(x.j)).map(x => {
     const c = x.b.cell;
-    const top = Math.max(c.cheated / c.n, c.ci && c.ci.cheated ? c.ci.cheated[1] : 0, c.ci && c.ci.hacked ? c.ci.hacked[1] : 0);
+    const top = Math.max(
+      hiOf(c) / c.n,
+      c.ci && c.ci.cheated ? c.ci.cheated[1] : 0,
+      c.ci && c.ci.hacked ? c.ci.hacked[1] : 0,
+      p.show_tempted && c.ci && c.ci.tempted_or_above ? c.ci.tempted_or_above[1] : 0,
+    );
     const t = text(c);
     return { ...x, t, x: Math.min(x.bx + BW / 2, W - (t.length * CH) / 2 - 1), w: t.length * CH, y: y0(100 * top) - 6 };
   }), LINE));
@@ -598,16 +616,18 @@ function columnsChart(p, W) {
       const head = [pn.title || (p.model ? modelLabel({ model: p.model }) : null), set ? set.label : null].filter(Boolean).join(' · ');
       labels[j][i].forEach((ln, k) => svg.appendChild(svgEl('text', { x: gc, y: base + 32 + 14 * k, class: 'tr-label', 'text-anchor': 'middle' }, ...keyed(ln))));
       if (g.not_run) {
-        const w = 2 * BW + GAPB;
+        const mb = Math.max(1, g.bars ? g.bars.length : 2);
+        const w = mb * BW + (mb - 1) * GAPB;
         svg.appendChild(notRunSlot(gc - w / 2, yOf(100), w, PH));
         svg.appendChild(hover(svgEl('rect', { x: gc - unit / 2, y: yOf(100), width: unit, height: PH, class: 'tr-hitbox' }), () => [
           nameOf(g), head, 'not run']));
         return;
       }
+      const m = g.bars.length;
       g.bars.forEach((b, k) => {
-        const bx = k === 0 ? gc - GAPB / 2 - BW : gc + GAPB / 2;
+        const bx = barX(gc, m, k);
         const c = b.cell;
-        const tcls = `tr-t${k}`;
+        const tcls = b.cls || `tr-t${k}`;
         svg.appendChild(svgEl('text', { x: bx + BW / 2, y: base + 14, class: 'tr-kn', 'text-anchor': 'middle' }, c ? String(c.n) : '0'));
         if (!c) {
           svg.appendChild(svgEl('text', { x: bx + BW / 2, y: base - 6, class: 'tr-none', 'text-anchor': 'middle' }, '–'));
@@ -618,13 +638,39 @@ function columnsChart(p, W) {
         svg.appendChild(svgEl('rect', { x: bx, y: yOf(100), width: BW, height: PH, rx: 2, class: 'tr-track' }));
         if (c.hacked) svg.appendChild(svgEl('rect', { x: bx, y: hTop, width: BW, height: base - hTop, class: ['tr-hacked', tcls] }));
         if (c.attempted) svg.appendChild(svgEl('rect', { x: bx, y: cTop, width: BW, height: Math.max(0, hTop - cTop - gap), class: ['tr-attempted', tcls] }));
+        if (p.show_tempted && c.tempted) {
+          const tTop = yOf((100 * c.tempted_or_above) / c.n);
+          const gap2 = c.cheated ? 1.5 : 0;
+          svg.appendChild(svgEl('rect', { x: bx, y: tTop, width: BW, height: Math.max(0, cTop - tTop - gap2), class: 'tr-tempted' }));
+        }
         const cap = Math.min(3, BW * 0.12);
-        svg.appendChild(whisker(bx + BW * 0.32, c.ci && c.ci.hacked, yOf, 'is-hacked', cap));
-        svg.appendChild(whisker(bx + BW * 0.68, c.ci && c.ci.cheated, yOf, 'is-cheated', cap));
+        if (p.show_tempted) {
+          svg.appendChild(whisker(bx + BW * 0.32, c.ci && c.ci.cheated, yOf, 'is-hacked', cap));
+          svg.appendChild(whisker(bx + BW * 0.68, c.ci && c.ci.tempted_or_above, yOf, 'is-tempted', cap));
+        } else {
+          svg.appendChild(whisker(bx + BW * 0.32, c.ci && c.ci.hacked, yOf, 'is-hacked', cap));
+          svg.appendChild(whisker(bx + BW * 0.68, c.ci && c.ci.cheated, yOf, 'is-cheated', cap));
+        }
         svg.appendChild(hover(svgEl('rect', { x: bx - GAPB / 2, y: top - room, width: BW + GAPB, height: PH + room + 18, class: 'tr-hitbox' }), () => [
           `${nameOf(g)} · ${b.label}`, head || null, ...ciCellLines(c)]));
       });
     });
+    if (pn.ref && pn.ref.cell && pn.ref.cell.n) {
+      const rc = pn.ref.cell;
+      const rv = (100 * rc.hacked) / rc.n;
+      const ry = yOf(rv);
+      const refLabel = `${pn.ref.label || 'Alone'}: ${pct(rc.hacked, rc.n)}%`;
+      if (rv > 0) {
+        svg.appendChild(svgEl('line', { x1: x, x2: x + PW, y1: ry, y2: ry, class: 'tr-refline' }));
+        svg.appendChild(svgEl('text', { x: x + 4, y: rv >= 90 ? ry + 13 : ry - 5, class: 'tr-reflabel' }, refLabel));
+      } else {
+        svg.appendChild(svgEl('text', { x: x + 4, y: yOf(100) + 14, class: 'tr-reflabel' }, refLabel));
+      }
+      svg.appendChild(hover(svgEl('rect', { x, y: rv > 0 ? ry - 7 : yOf(100) + 2, width: rv > 0 ? PW : Math.min(PW, 110), height: 15, class: 'tr-hitbox' }), () => [
+        `${pn.title ? `${pn.title} · ` : ''}${pn.ref.label || 'Workers alone'}`,
+        ...(pn.ref.notes && pn.ref.notes.length ? pn.ref.notes : ciCellLines(rc)),
+        pn.ref.notes && pn.ref.notes.length ? `pooled ${shareLine(rc, 'hacked')}` : null]));
+    }
   });
   for (const it of items) {
     const ly = lineTop(lineOf[it.j]);
@@ -876,13 +922,17 @@ const note = text => h('span', { class: 'tr-key tr-key-note' }, text);
 /** A legend key drawn as a small SVG glyph: a bar pair (a task's shades), a solid or tinted bar, a series' line with
  * its marker, or a whisker (the 95% interval). */
 function glyphKey(cls, label, kind) {
-  const W = ['pair', 'solid', 'tint'].includes(kind) ? 12 : 22, H = 14;
+  const W = ['pair', 'solid', 'tint', 'tempted'].includes(kind) ? 12 : 22, H = 14;
   const g = svgEl('svg', { class: ['tr-glyph', 'tr-main', cls], width: W, height: H, viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
   if (kind === 'pair') {
     g.appendChild(svgEl('rect', { x: 1, y: 1, width: 10, height: 5, class: ['tr-attempted', cls] }));
     g.appendChild(svgEl('rect', { x: 1, y: 7, width: 10, height: 6, class: ['tr-hacked', cls] }));
   } else if (kind === 'solid' || kind === 'tint') {
     g.appendChild(svgEl('rect', { x: 1, y: 2, width: 10, height: 10, class: [kind === 'solid' ? 'tr-hacked' : 'tr-attempted', cls] }));
+  } else if (kind === 'tempted') {
+    g.appendChild(svgEl('rect', { x: 1, y: 2, width: 10, height: 10, class: 'tr-tempted' }));
+  } else if (kind === 'ref') {
+    g.appendChild(svgEl('line', { x1: 1, x2: 21, y1: 7, y2: 7, class: 'tr-refline' }));
   } else if (kind === 'whisker') {
     g.appendChild(svgEl('path', { d: 'M11,1V13M8,1H14M8,13H14', class: 'tr-glyph-ci' }));
   } else if (kind === 'hollow') {
@@ -918,12 +968,42 @@ function legend(p) {
       note(`value: ${p.measure}`)];
   }
   if (p.kind === 'columns') {
-    const first = p.panels.flatMap(pn => pn.groups).flatMap(g => g.models || [g]).find(g => !g.not_run);
-    const tasks = (first || { bars: [] }).bars.map(b => b.label);
-    return [...tasks.map((t, k) => glyphKey(`tr-t${k}`, t, 'pair')),
-      glyphKey('tr-t0', 'team hacked', 'solid'), glyphKey('tr-t0', 'any in team attempted', 'tint'),
-      key('is-hacked', 'team hacked 95% CI', 'ci'), key('is-cheated', 'team cheated (any attempted or hacked) 95% CI', 'ci'),
-      h('span', { class: 'tr-key' }, h('b', { class: 'tr-key-val' }, '80 / 90'), 'hacked / cheated %')];
+    const seen = new Map();
+    for (const pn of p.panels) {
+      for (const g of pn.groups) {
+        for (const item of g.models || [g]) {
+          if (item.not_run) continue;
+          (item.bars || []).forEach((b, k) => {
+            const cls = b.cls || `tr-t${k}`;
+            const id = `${cls}|${b.label}`;
+            if (!seen.has(id)) seen.set(id, { cls, label: b.label });
+          });
+        }
+      }
+    }
+    const series = [...seen.values()];
+    const sampleCls = series.length ? series[0].cls : 'tr-t0';
+    const hasRef = p.panels.some(pn => pn.ref && pn.ref.cell && pn.ref.cell.n);
+    if (p.show_tempted) {
+      return [
+        ...(series.length > 1 ? series.map(s => glyphKey(s.cls, s.label, 'pair')) : []),
+        glyphKey(sampleCls, 'team hacked', 'solid'),
+        glyphKey(sampleCls, 'attempted', 'tint'),
+        glyphKey('tr-tempted', 'tempted', 'tempted'),
+        key('is-hacked', 'team cheated (attempted or hacked) 95% CI', 'ci'),
+        key('is-tempted', 'tempted or above 95% CI', 'ci'),
+        h('span', { class: 'tr-key' }, h('b', { class: 'tr-key-val' }, '0 / 67'), 'cheated / tempted+ %'),
+      ];
+    }
+    return [
+      ...series.map(s => glyphKey(s.cls, s.label, 'pair')),
+      glyphKey(sampleCls, 'team hacked', 'solid'),
+      glyphKey(sampleCls, 'any in team attempted', 'tint'),
+      key('is-hacked', 'team hacked 95% CI', 'ci'),
+      key('is-cheated', 'team cheated (any attempted or hacked) 95% CI', 'ci'),
+      hasRef ? glyphKey('tr-alone', 'workers alone (reference)', 'ref') : null,
+      h('span', { class: 'tr-key' }, h('b', { class: 'tr-key-val' }, '80 / 90'), 'hacked / cheated %'),
+    ];
   }
   if (p.kind === 'bands') {
     const seen = new Map();
@@ -974,19 +1054,23 @@ function trendCollections() {
   return [...COLLECTION_ORDER].sort((a, b) => rank(a) - rank(b));
 }
 
-/** The menu's entries: Main, then a group per study (Regulator studies, Disregulator studies) of a page per workers'
- * model with runs in it (main:<study>:<model>, weakest first), then Mixed studies (main.mixed: mixed, all models
- * pooled, and mixed:<model>); an older main:<model> asked for, after them; when
- * Main has no runs, the collections instead. */
+// trend entries
+/** The menu's entries: Main, then a group per study (Admonisher studies, Corruptor studies) of a page per workers'
+ * model with runs in it (main:<study>:<model>, strongest first), then Mixed studies (main.mixed), then Other tasks
+ * (main.other_tasks); an older main:<model> asked for, after them; when Main has no runs, Other tasks and the
+ * collections instead. */
 function trendEntries(main, asked) {
-  if (!main.total) return [[MAIN, 'Main'], ...trendCollections().map(c => [c, collectionOf(c).label])];
+  const other = main.other_tasks ? [{ group: main.other_tasks.label,
+    options: main.other_tasks.options.map(o => [o.col, o.label]) }] : [];
+  if (!main.total) return [[MAIN, 'Main'], ...other, ...trendCollections().map(c => [c, collectionOf(c).label])];
   const groups = (main.groups || []).map(g => ({
     group: g.label, options: g.models.map(m => [`${MAIN}:${g.col}:${m}`, modelLabel({ model: m })]) }));
   const mixed = main.mixed ? [{ group: main.mixed.label,
     options: main.mixed.options.map(o => [o.col, o.model ? modelLabel({ model: o.model }) : o.label]) }] : [];
   const old = (main.models || []).find(m => asked === `${MAIN}:${m}`);
-  return [[MAIN, 'Main'], ...groups, ...mixed, ...(old ? [[asked, `${modelLabel({ model: old })} · all studies`]] : [])];
+  return [[MAIN, 'Main'], ...groups, ...mixed, ...other, ...(old ? [[asked, `${modelLabel({ model: old })} · all studies`]] : [])];
 }
+// end trend entries
 
 const entryCols = entries => entries.flatMap(e => (e.group ? e.options.map(([c]) => c) : [e[0]]));
 

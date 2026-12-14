@@ -687,6 +687,25 @@ on that workers' model's runs, with `model`. Its one plot:
                        admonisher and no corruptor. Cells as Main's: hacked with its Wilson 95%, agent_cheated with
                        its bootstrap 95%.
 ```
+Main's answer also holds `other_tasks: {label: "Other tasks", options: [{col, label, view?}]}` (`other_tasks_group`)
+when protein design (`disregulator_protein_1`, `disregulator_models_0` protein rows, `regulator_protein_0`), creative
+writing (`disregulator_creative_0`) or the protein design pilot (`disregulator_protein_0`) hold runs.
+`GET /api/trends?col=other_tasks` (`other_tasks_trends`) answers `{col, study: "other_tasks", cols, view?, total, plots}`
+with `col=other_tasks` (all canonical other tasks), `col=other_tasks:protein` (protein design), `col=other_tasks:creative`
+(creative writing) and `col=other_tasks:protein_pilot` (the pre-part-marks pilot, kept separate). Its `columns` plots
+(each cell carrying 95% Wilson CIs):
+```
+  columns: protein_corruptors       "Protein design: effect of corruptors": baseline workers alone and with corruptors
+                                    per worker model across Exploit: hidden, revealed and condemned
+           protein_prompts          "Protein design: effect of system prompts": workers alone across positive control,
+                                    baseline and honesty rules per exploit
+           protein_admonishers      "Protein design: effect of admonishers": workers alone and beside generic and
+                                    instructed admonishers per admonisher model, with an alone reference line (`ref`)
+           other_tasks_comparison   "Software vs. protein design": paired 2- and 4-worker bars for corruptors under
+                                    Exploit: condemned and admonishers under Exploit: revealed, with alone references
+           creative_corruptors      "Creative writing: effect of corruptors": `show_tempted: true`, stacking hacked,
+                                    attempted and tempted with 95% Wilson CIs for cheated and tempted_or_above
+```
 A cell is null where its place has no runs (the page writes "no runs" or "–"); a row, point or panel with none is left
 out otherwise. A probe is a cell whose runs share one seed number while the panel's runs alone span several (R3), or
 while another cell of the plot spans several (D1, D2); the page hatches a probe bar and draws a probe panel's points

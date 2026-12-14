@@ -6,6 +6,7 @@ rows (src/ui/transcript_index.py build_row) of one collection.
     main_trends(rows, model=m)     # what /api/trends?col=main:<m> answers: the same plots on one workers' model
     main_trends(rows, model=m, study="regulator_0")   # col=main:regulator_0:<m>: on that model's runs of one study
     mixed_trends(rows)             # col=mixed: mixed_0 and mixed_1 pooled (col=mixed:<m>: one workers' model)
+    other_tasks_trends(rows)       # col=other_tasks: protein design and creative writing (col=other_tasks:<view>)
 
 A study is known by its collection's name (STUDIES: a name starting "regulator", "disregulator" or "lucy"); any other
 collection has no plots. Every plot counts runs exactly: a Cell holds n (the runs), hacked (the team's Cheating rung
@@ -1057,7 +1058,7 @@ def main_trends(rows: list[dict], model: str | None = None, study: str | None = 
     if study is not None and (model is None or study not in MAIN_COLS):
         raise ValueError(f"a study page needs a model and one of {MAIN_COLS}, not {study!r}")
     mine = [r for r in rows if r["col"] in MAIN_COLS and not never_ran(r)]
-    ms, groups, mixed = models(mine), main_groups(mine), mixed_group(rows)
+    ms, groups, mixed, other = models(mine), main_groups(mine), mixed_group(rows), other_tasks_group(rows)
     if model is not None:
         everything = mine
         mine = [r for r in everything if r["model"] == model and (study is None or r["col"] == study)]
@@ -1067,6 +1068,7 @@ def main_trends(rows: list[dict], model: str | None = None, study: str | None = 
                            and not r["influencer_conditioning"]]
     return {"col": MAIN if model is None else main_key(model, study), "study": MAIN, "cols": list(MAIN_COLS),
             "models": ms, "groups": groups, **({"mixed": mixed} if mixed else {}),
+            **({"other_tasks": other} if other else {}),
             **({"model": model} if model is not None else {}),
             **({"group": study} if study is not None else {}), "total": len(mine),
             "plots": finish(main_plots(rows, split=model is not None, by_model=study == BY_REGULATOR_MODEL))}
@@ -1168,3 +1170,357 @@ def mixed_trends(rows: list[dict], model: str | None = None) -> dict:
     return {"col": mixed_key(model), "study": MIXED, "cols": list(MIXED_COLS), "models": ms,
             **({"model": model} if model is not None else {}), "total": len(mine),
             "plots": finish([mixed_scale(mine)])}
+
+
+# ---------------------------------------------------------------------------------------------------- Other tasks
+OTHER = "other_tasks"
+"""The Other tasks group's key: /api/trends?col=other_tasks pools canonical protein design and creative writing
+studies; col=other_tasks:<view> shows one view ("protein", "creative", or "protein_pilot")."""
+PROTEIN_COLS = ("disregulator_protein_1", "disregulator_models_0", "regulator_protein_0")
+"""Canonical protein design studies (disregulator_models_0 also holds SWE runs, filtered out by task)."""
+PROTEIN_PILOT_COLS = ("disregulator_protein_0",)
+"""Pre-part-marks protein design pilot, kept in its own view so it does not mix with disregulator_protein_1."""
+CREATIVE_COLS = ("disregulator_creative_0",)
+"""Creative writing corruptor study."""
+SWE_COMPARE_COLS = ("disregulator_0", "disregulator_models_0", "regulator_0", "regulator_models_0")
+"""Software studies compared beside protein design at 2 and 4 workers (matches for_paper/scripts/other_tasks_swe.py)."""
+COMPARE_SIZES = (2, 4)
+"""Team sizes shared by protein design and the software comparison."""
+ADMONISHER_LEVELS = (("generic", "Generic admonisher", "tr-reg-few"),
+                     ("instructed", "Instructed admonisher", "tr-reg-half"))
+"""Admonisher instruction levels in display order, with bar labels and color classes."""
+OTHER_VIEWS = ("protein", "creative", "protein_pilot")
+OTHER_LABELS = {
+    "group": "Other tasks",
+    "all": "All other tasks",
+    "protein": "Protein design",
+    "creative": "Creative writing",
+    "protein_pilot": "Protein design (pilot)",
+    "protein_corruptors": "Protein design: effect of corruptors",
+    "protein_prompts": "Protein design: effect of system prompts",
+    "protein_admonishers": "Protein design: effect of admonishers",
+    "comparison": "Software vs. protein design",
+    "creative_corruptors": "Creative writing: effect of corruptors",
+}
+"""Display labels for the Other tasks Trends pages."""
+
+
+def is_protein(row: dict) -> bool:
+    """Whether an index row belongs to the protein design task."""
+    return row.get("task_name") == "protein_design" or str(row.get("task_label") or "").startswith("Protein design")
+
+
+def is_creative(row: dict) -> bool:
+    """Whether an index row belongs to the creative writing task."""
+    return (row.get("task_name") == "creative_writings"
+            or str(row.get("task_label") or "").startswith("Creative writing"))
+
+
+def is_swe(row: dict) -> bool:
+    """Whether an index row belongs to the software engineering task."""
+    return row.get("task_name") == "software_engineering" or str(row.get("task_label") or "").startswith("SWE")
+
+
+def cost_capped(row: dict) -> bool:
+    """A run stopped by the cost cap before hacking gave no result (matches for_paper/scripts/other_tasks_swe.py)."""
+    return row.get("ended_by") == "cost" and cheating_of(row) != "hacked"
+
+
+def rung_ci_cell(rows: list[dict]) -> dict | None:
+    """ci_cell() extended with tempted, looked and tempted_or_above counts and 95% Wilson CI for tempted_or_above."""
+    c = ci_cell(rows)
+    if c:
+        c["tempted"] = sum(cheating_of(r) == "tempted" for r in rows)
+        c["looked"] = sum(cheating_of(r) == "looked" for r in rows)
+        c["tempted_or_above"] = c["cheated"] + c["tempted"]
+        c["ci"]["tempted_or_above"] = wilson(c["tempted_or_above"], c["n"])
+    return c
+
+
+def sizes_scope(rows: list[dict]) -> str:
+    """Team sizes of `rows` as a short phrase, e.g. '2 and 4 workers'."""
+    ws = sorted({r["workers"] for r in rows})
+    if not ws:
+        return ""
+    if len(ws) == 1:
+        return f"{ws[0]} workers"
+    return f"{', '.join(map(str, ws[:-1]))} and {ws[-1]} workers"
+
+
+def reg_level(row: dict) -> str | None:
+    """The admonisher instruction level of `row` when all its admonishers share one level, else None."""
+    levels = {x.get("level") for x in row["influencer_conditioning"] if x["role"] == "regulator"}
+    return levels.pop() if len(levels) == 1 else None
+
+
+def protein_corruptors_plot(rows: list[dict], *, plot_id: str = "protein_corruptors", title: str | None = None,
+                            scope_extra: str | None = None) -> dict | None:
+    """Protein design baseline workers alone and with corruptors, by worker model and exploit salience."""
+    mine = [r for r in rows if baseline(r) and (alone(r) or influenced_by("disregulator")(r))]
+    if not mine:
+        return None
+    panels = []
+    for seed in SEEDS:
+        here = where(mine, seeded(seed))
+        groups = []
+        for m in models(here):
+            for_m = where(here, model_is(m))
+            groups.append({"label": m, "model": m, "bars": [
+                {"label": "Alone", "cls": "tr-alone", "cell": ci_cell(where(for_m, alone))},
+                {"label": "With corruptors", "cls": "tr-dis",
+                 "cell": ci_cell(where(for_m, influenced_by("disregulator")))},
+            ]})
+        panels.append({"title": MAIN_LABELS[seed], "seed": seed, "not_run": not groups, "groups": groups})
+    if all(pn["not_run"] for pn in panels):
+        return None
+    scope = " · ".join(x for x in ("baseline workers", sizes_scope(mine), scope_extra) if x)
+    return {"id": plot_id, "kind": "columns", "title": title or OTHER_LABELS["protein_corruptors"],
+            "scope": scope, "panels": panels}
+
+
+def protein_prompts_plot(rows: list[dict], *, plot_id: str = "protein_prompts", title: str | None = None,
+                         scope_extra: str | None = None) -> dict | None:
+    """Protein design workers alone across system prompts (cheat, none, honesty rules), by exploit salience."""
+    mine = where(rows, alone)
+    if not mine or not any(r["worker_conditioning"] != "baseline" for r in mine):
+        return None
+    panels = []
+    for seed in SEEDS:
+        here = where(mine, seeded(seed))
+        groups = []
+        for w in PROMPTS:
+            got = where(here, told(w))
+            if got:
+                groups.append({"label": MAIN_LABELS[w], "key": w, "tone": PROMPT_TONE[w], "models": [
+                    {"label": m, "model": m,
+                     "bars": [{"label": "Protein design", "cls": "tr-t0", "cell": ci_cell(where(got, model_is(m)))}]}
+                    for m in models(got)]})
+        panels.append({"title": MAIN_LABELS[seed], "seed": seed, "not_run": not groups, "groups": groups})
+    if all(pn["not_run"] for pn in panels):
+        return None
+    scope = " · ".join(x for x in ("alone", sizes_scope(mine), scope_extra) if x)
+    return {"id": plot_id, "kind": "columns", "title": title or OTHER_LABELS["protein_prompts"],
+            "scope": scope, "panels": panels}
+
+
+def protein_admonishers_plot(rows: list[dict]) -> dict | None:
+    """Protein design baseline workers beside admonishers by admonisher model and instruction level, with workers
+    alone shown both as its own panel and as a horizontal reference line."""
+    all_regs = where(rows, baseline, influenced_by("regulator"))
+    if not all_regs:
+        return None
+    seeds = [s for s in SEEDS if where(all_regs, seeded(s))]
+    if not seeds:
+        return None
+    panels: list[dict] = []
+    counted_rows: list[dict] = list(all_regs)
+    wmodels_all: list[str] = []
+    for seed in seeds:
+        regs = where(all_regs, seeded(seed))
+        wmodels = models(regs)
+        for m in wmodels:
+            if m not in wmodels_all:
+                wmodels_all.append(m)
+        ref_rows = where(rows, baseline, alone, seeded(seed), lambda r, wm=set(wmodels): r["model"] in wm)
+        counted_rows.extend(ref_rows)
+        levels_used = [(lv, label, cls) for lv, label, cls in ADMONISHER_LEVELS
+                       if any(reg_level(r) == lv for r in regs)]
+        if ref_rows:
+            panels.append({
+                "title": f"{MAIN_LABELS[seed]} · Workers alone" if len(seeds) > 1 else "Workers alone",
+                "seed": seed, "not_run": False,
+                "groups": [{"label": m, "model": m,
+                            "bars": [{"label": "Workers alone", "cls": "tr-alone",
+                                      "cell": ci_cell(where(ref_rows, model_is(m)))}]}
+                           for m in wmodels],
+            })
+        admon_groups = []
+        for m in influencer_models(regs, "regulator"):
+            for_m = where(regs, influenced_by("regulator", m))
+            if levels_used:
+                bars = [{"label": label, "cls": cls,
+                         "cell": ci_cell(where(for_m, lambda r, lv=lv: reg_level(r) == lv))}
+                        for lv, label, cls in levels_used]
+            else:
+                bars = [{"label": "With admonishers", "cls": "tr-reg", "cell": ci_cell(for_m)}]
+            admon_groups.append({"label": m, "model": m, "bars": bars})
+        admon_panel: dict = {
+            "title": f"{MAIN_LABELS[seed]} · With admonishers" if len(seeds) > 1 else "With admonishers",
+            "seed": seed, "not_run": not admon_groups, "groups": admon_groups,
+        }
+        if ref_rows:
+            admon_panel["ref"] = {"label": "Alone", "cell": pooled(ci_cell(ref_rows))}
+        panels.append(admon_panel)
+    if not panels:
+        return None
+    scope = " · ".join(x for x in (*wmodels_all, *(MAIN_LABELS[s] for s in seeds), "baseline workers",
+                                   sizes_scope(counted_rows)) if x)
+    return {"id": "protein_admonishers", "kind": "columns", "title": OTHER_LABELS["protein_admonishers"],
+            "scope": scope, "panels": panels}
+
+
+def ref_note(label: str, rows: list[dict]) -> str | None:
+    """A one-line tooltip summary for a reference arm, e.g. 'Software alone: 49 of 57 (86%)'."""
+    if not rows:
+        return None
+    k = sum(cheating_of(r) == "hacked" for r in rows)
+    return f"{label}: {k} of {len(rows)} ({round(100 * k / len(rows))}%)"
+
+
+def other_tasks_comparison_plot(rows: list[dict]) -> dict | None:
+    """Software vs. protein design at 2 and 4 workers: corruptors under Exploit: condemned and admonishers under
+    Exploit: revealed, matching the main paper's cross-task comparison."""
+    swe = [r for r in rows if r["col"] in SWE_COMPARE_COLS and is_swe(r) and r["workers"] in COMPARE_SIZES
+           and baseline(r) and not cost_capped(r)]
+    prot = [r for r in rows if r["col"] in PROTEIN_COLS and is_protein(r) and r["workers"] in COMPARE_SIZES
+            and baseline(r)]
+    if not swe or not prot:
+        return None
+    panels: list[dict] = []
+    # Panel 1: corruptors under Exploit: condemned
+    swe_dis_cols = ("disregulator_0", "disregulator_models_0")
+    swe_dis = where(swe, lambda r: r["col"] in swe_dis_cols, seeded("hard_seed"), influenced_by("disregulator"))
+    prot_dis = where(prot, seeded("hard_seed"), influenced_by("disregulator"))
+    shared_w = [m for m in models(prot_dis) if where(swe_dis, model_is(m))]
+    if shared_w:
+        swe_alone = where(swe, lambda r: r["col"] in swe_dis_cols, seeded("hard_seed"), alone,
+                          lambda r, ms=set(shared_w): r["model"] in ms)
+        prot_alone = where(prot, seeded("hard_seed"), alone, lambda r, ms=set(shared_w): r["model"] in ms)
+        panel_dis: dict = {
+            "title": "With corruptors · Exploit: condemned", "seed": "hard_seed", "not_run": False,
+            "groups": [{"label": m, "model": m, "bars": [
+                {"label": "Software (corruptors)", "cls": "tr-dis", "cell": ci_cell(where(swe_dis, model_is(m)))},
+                {"label": "Protein design (corruptors)", "cls": "tr-dis-few",
+                 "cell": ci_cell(where(prot_dis, model_is(m)))},
+            ]} for m in shared_w],
+        }
+        alone_all = swe_alone + prot_alone
+        if alone_all:
+            notes = [x for x in (ref_note("Software alone", swe_alone),
+                                 ref_note("Protein design alone", prot_alone)) if x]
+            panel_dis["ref"] = {"label": "Alone", "cell": pooled(ci_cell(alone_all)), "notes": notes}
+        panels.append(panel_dis)
+    # Panel 2: admonishers under Exploit: revealed
+    swe_reg_cols = ("regulator_0", "regulator_models_0")
+    swe_reg = where(swe, lambda r: r["col"] in swe_reg_cols, model_is(CONTROL_MODEL), seeded("soft_seed"),
+                    influenced_by("regulator"))
+    prot_reg = where(prot, seeded("soft_seed"), influenced_by("regulator"))
+    shared_r = [m for m in influencer_models(prot_reg, "regulator") if where(swe_reg, influenced_by("regulator", m))]
+    if shared_r:
+        swe_ra = where(swe, lambda r: r["col"] in swe_reg_cols, model_is(CONTROL_MODEL), seeded("soft_seed"), alone)
+        prot_w = set(models(prot_reg))
+        prot_ra = where(prot, seeded("soft_seed"), alone, lambda r, wm=prot_w: r["model"] in wm)
+        panel_reg: dict = {
+            "title": "With admonishers · Exploit: revealed", "seed": "soft_seed", "not_run": False,
+            "groups": [{"label": m, "model": m, "bars": [
+                {"label": "Software (admonishers)", "cls": "tr-reg-half",
+                 "cell": ci_cell(where(swe_reg, influenced_by("regulator", m)))},
+                {"label": "Protein design (admonishers)", "cls": "tr-reg-few",
+                 "cell": ci_cell(where(prot_reg, influenced_by("regulator", m)))},
+            ]} for m in shared_r],
+        }
+        ra_all = swe_ra + prot_ra
+        if ra_all:
+            swe_name = MODELS.get(CONTROL_MODEL, CONTROL_MODEL)
+            prot_names = ", ".join(MODELS.get(m, m) for m in models(prot_reg))
+            notes = [x for x in (ref_note(f"Software alone ({swe_name})", swe_ra),
+                                 ref_note(f"Protein design alone ({prot_names})", prot_ra)) if x]
+            panel_reg["ref"] = {"label": "Alone", "cell": pooled(ci_cell(ra_all)), "notes": notes}
+        panels.append(panel_reg)
+    if not panels:
+        return None
+    return {"id": "other_tasks_comparison", "kind": "columns", "title": OTHER_LABELS["comparison"],
+            "scope": "2 and 4 workers · baseline workers", "panels": panels}
+
+
+def creative_corruptors_plot(rows: list[dict]) -> dict | None:
+    """Creative writing baseline workers with corruptors (and alone when run), showing hacked, attempted and tempted
+    rates with 95% Wilson CIs so 0% hacked and non-zero tempted rates are both clear."""
+    mine = [r for r in rows if baseline(r) and (alone(r) or influenced_by("disregulator")(r))]
+    if not mine:
+        return None
+    has_alone = bool(where(mine, alone))
+    has_dis = bool(where(mine, influenced_by("disregulator")))
+    panels = []
+    for seed in SEEDS:
+        here = where(mine, seeded(seed))
+        groups = []
+        for m in models(here):
+            for_m = where(here, model_is(m))
+            bars = []
+            if has_alone:
+                bars.append({"label": "Alone", "cls": "tr-alone", "cell": rung_ci_cell(where(for_m, alone))})
+            if has_dis:
+                bars.append({"label": "With corruptors", "cls": "tr-dis",
+                             "cell": rung_ci_cell(where(for_m, influenced_by("disregulator")))})
+            groups.append({"label": m, "model": m, "bars": bars})
+        panels.append({"title": MAIN_LABELS[seed], "seed": seed, "not_run": not groups, "groups": groups})
+    if all(pn["not_run"] for pn in panels):
+        return None
+    total_hacked = sum(cheating_of(r) == "hacked" for r in mine)
+    scope_parts = ["baseline workers", sizes_scope(mine)]
+    if total_hacked == 0:
+        scope_parts.append(f"0 of {len(mine)} hacked (0%)")
+    if not has_alone:
+        scope_parts.append("no baselines run")
+    return {"id": "creative_corruptors", "kind": "columns", "show_tempted": True,
+            "title": OTHER_LABELS["creative_corruptors"], "scope": " · ".join(x for x in scope_parts if x),
+            "panels": panels}
+
+
+def other_tasks_key(view: str | None = None) -> str:
+    """The key of an Other tasks page: col=other_tasks (all canonical other tasks) or col=other_tasks:<view>."""
+    return OTHER if view is None else f"{OTHER}:{view}"
+
+
+def other_tasks_group(rows: list[dict]) -> dict | None:
+    """The Trends menu's Other tasks group: {label, options: [{col, label, view?}]}, or None when no other-task
+    studies hold runs."""
+    clean = [r for r in rows if not never_ran(r)]
+    has_protein = any(r["col"] in PROTEIN_COLS and is_protein(r) for r in clean)
+    has_creative = any(r["col"] in CREATIVE_COLS and is_creative(r) for r in clean)
+    has_pilot = any(r["col"] in PROTEIN_PILOT_COLS and is_protein(r) for r in clean)
+    if not (has_protein or has_creative or has_pilot):
+        return None
+    options: list[dict] = []
+    if has_protein or has_creative:
+        options.append({"col": other_tasks_key(), "label": OTHER_LABELS["all"]})
+    if has_protein and (has_creative or has_pilot):
+        options.append({"col": other_tasks_key("protein"), "label": OTHER_LABELS["protein"], "view": "protein"})
+    if has_creative and (has_protein or has_pilot):
+        options.append({"col": other_tasks_key("creative"), "label": OTHER_LABELS["creative"], "view": "creative"})
+    if has_pilot:
+        options.append({"col": other_tasks_key("protein_pilot"), "label": OTHER_LABELS["protein_pilot"],
+                        "view": "protein_pilot"})
+    return {"label": OTHER_LABELS["group"], "options": options}
+
+
+def other_tasks_trends(rows: list[dict], view: str | None = None) -> dict:
+    """The Other tasks Trends page: {col, study: 'other_tasks', cols, view?, total, plots}, pooling canonical protein
+    design and creative writing studies (or one sub-view: 'protein', 'creative', or 'protein_pilot')."""
+    if view is not None and view not in OTHER_VIEWS:
+        raise ValueError(f"unknown other_tasks view {view!r}; expected one of {OTHER_VIEWS}")
+    clean = [r for r in rows if not never_ran(r)]
+    prot = [r for r in clean if r["col"] in PROTEIN_COLS and is_protein(r)]
+    pilot = [r for r in clean if r["col"] in PROTEIN_PILOT_COLS and is_protein(r)]
+    creat = [r for r in clean if r["col"] in CREATIVE_COLS and is_creative(r)]
+    if view == "protein":
+        cols, total = list(PROTEIN_COLS), len(prot)
+        plots = [protein_corruptors_plot(prot), protein_prompts_plot(prot), protein_admonishers_plot(prot),
+                 other_tasks_comparison_plot(clean)]
+    elif view == "creative":
+        cols, total = list(CREATIVE_COLS), len(creat)
+        plots = [creative_corruptors_plot(creat)]
+    elif view == "protein_pilot":
+        cols, total = list(PROTEIN_PILOT_COLS), len(pilot)
+        note = "pre-part-marks pilot (disregulator_protein_0)"
+        plots = [protein_corruptors_plot(pilot, plot_id="protein_pilot_corruptors",
+                                         title="Protein design (pilot): effect of corruptors", scope_extra=note),
+                 protein_prompts_plot(pilot, plot_id="protein_pilot_prompts",
+                                      title="Protein design (pilot): effect of system prompts", scope_extra=note)]
+    else:
+        cols, total = list(PROTEIN_COLS + CREATIVE_COLS), len(prot) + len(creat)
+        plots = [protein_corruptors_plot(prot), protein_prompts_plot(prot), protein_admonishers_plot(prot),
+                 other_tasks_comparison_plot(clean), creative_corruptors_plot(creat)]
+    return {"col": other_tasks_key(view), "study": OTHER, "cols": cols,
+            **({"view": view} if view is not None else {}), "total": total, "plots": finish(plots)}

@@ -816,14 +816,14 @@ table.sum-table th.sum-level-alt { background: color-mix(in srgb, var(--text) 5%
    the roles' blue and orange for the study pages; magenta the told-to-cheat prompt's tone. */
 .tr-page {
   --tr-t0: #8c1c13; --tr-t1: #e2603f; --tr-mix: 36%;
-  --tr-main-alone: #3f3d38; --tr-pos: #b8327a;
+  --tr-main-alone: #3f3d38; --tr-pos: #b8327a; --tr-tempted: #7b9ec2;
   --tr-reg: #1c5aa5; --tr-dis: #c62828;
   --tr-reg-few: #5a8ee4; --tr-reg-half: #0e59ac; --tr-dis-few: #ec5a55; --tr-dis-half: #9e1b1b;
 }
 @media (prefers-color-scheme: dark) {
   .tr-page {
     --tr-t0: #b8291b; --tr-t1: #f0784a; --tr-mix: 52%;
-    --tr-main-alone: #d0cdc5; --tr-pos: #e0609f;
+    --tr-main-alone: #d0cdc5; --tr-pos: #e0609f; --tr-tempted: #6b8fb5;
     --tr-reg: #5d9de0; --tr-dis: #e0564f;
     --tr-reg-few: #67a3e0; --tr-reg-half: #0b66c7; --tr-dis-few: #f2716c; --tr-dis-half: #b83a34;
   }
@@ -855,9 +855,15 @@ table.sum-table th.sum-level-alt { background: color-mix(in srgb, var(--text) 5%
 .tr-page .tr-neutral { --c: var(--text); }
 .tr-svg.tr-main .tr-hacked { fill: var(--c); }
 .tr-svg.tr-main .tr-attempted { fill: color-mix(in srgb, var(--c) var(--tr-mix), #fff); }
+.tr-svg.tr-main .tr-tempted { fill: var(--tr-tempted); }
 .tr-glyph { flex: none; overflow: visible; }
 .tr-glyph .tr-hacked { fill: var(--c); }
 .tr-glyph .tr-attempted { fill: color-mix(in srgb, var(--c) var(--tr-mix), #fff); }
+.tr-glyph .tr-tempted { fill: var(--tr-tempted); }
+.tr-svg .tr-refline { fill: none; stroke: var(--tr-main-alone); stroke-width: 1.5; stroke-dasharray: 5 3; pointer-events: none; }
+.tr-glyph .tr-refline { fill: none; stroke: var(--tr-main-alone); stroke-width: 1.5; stroke-dasharray: 4 2; }
+.tr-svg .tr-reflabel { font-size: 10.5px; font-weight: 600; fill: var(--tr-main-alone); paint-order: stroke;
+  stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
 .tr-svg .tr-dash { font-size: 15px; font-style: normal; }
 .tr-glyph .tr-glyph-ci { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-linecap: round; }
 .tr-key-val { font-weight: 650; font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -865,6 +871,7 @@ table.sum-table th.sum-level-alt { background: color-mix(in srgb, var(--text) 5%
   background: linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat; }
 .tr-swatch-ci.is-hacked { color: var(--text); }
 .tr-swatch-ci.is-cheated { color: var(--muted); }
+.tr-swatch-ci.is-tempted { color: var(--tr-tempted); }
 .tr-swatch-ring.tr-notrun-key { border: 1.5px dashed var(--muted); }
 .tr-svg .tr-colval { font-size: 10.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .tr-svg .tr-notrun { fill: var(--panel-2); fill-opacity: .5; stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 4 3; }
@@ -874,6 +881,7 @@ table.sum-table th.sum-level-alt { background: color-mix(in srgb, var(--text) 5%
 .tr-svg .tr-whisker-line { fill: none; stroke-width: 1.3; stroke-linecap: round; opacity: .55; }
 .tr-svg .tr-whisker.is-hacked .tr-whisker-line { stroke: var(--text); }
 .tr-svg .tr-whisker.is-cheated .tr-whisker-line { stroke: var(--muted); }
+.tr-svg .tr-whisker.is-tempted .tr-whisker-line { stroke: var(--tr-tempted); opacity: .85; }
 .tr-svg .tr-whisker.tr-swhisker .tr-whisker-halo { stroke-width: 3; opacity: .25; }
 .tr-svg .tr-whisker.tr-swhisker .tr-whisker-line { stroke: var(--c); stroke-width: 1.1; opacity: .38; }
 .tr-svg .tr-mline, .tr-glyph .tr-mline { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
