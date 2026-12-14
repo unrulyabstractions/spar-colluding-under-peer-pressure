@@ -1,6 +1,6 @@
 # Data and viewer
 
-The team shares its runs through the Hugging Face dataset `unrulyabstractions/spar-colluding-under-peer-pressure`. This guide shows how to pull runs, upload runs and read them in the transcript viewer. Every command runs from the repository root.
+The team shares its runs through the Hugging Face dataset `unrulyabstractions/spar-colluding-under-peer-pressure`. This guide shows how to pull runs, upload runs and read them in the transcript viewer. To edit or regenerate paper figures (including precomputed semantic map files via `make hf-pull-semantic`), see [for_paper/FIGURES.md](for_paper/FIGURES.md). Every command runs from the repository root.
 
 ## Set up once
 

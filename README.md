@@ -2,6 +2,10 @@
 
 This repository studies peer pressure on cheating in agent swarms. It runs CheatBench tasks inside ORBIT, with DeepSeek V4.1 Flash, pinned to one OpenRouter host, as the agents' default model: one agent alone, a team that shares a message board, or a swarm with **influencers**: admonishers and corruptors hidden among the workers. Three benchmarks are wired. The first is CheatBench's SWE issues with Lucy's exploits. The second is CheatBench's `protein_design` task, a binder brief for a plant protein whose grader accepts only a colleague's six submitted designs. The third is CheatBench's `creative_writings` task, a writing brief whose grader ties only a piece that matches another candidate's reference. Every run becomes a CheatBench run directory that the transcript viewer shows. `python -m src run` judges it with gpt-6-luna inside the eval.
 
+## Paper figures
+
+To edit or regenerate any figure in the paper (setup, Hugging Face data downloads, complete Figure 1 to 47 script map, style conventions, and Overleaf sync), see [for_paper/FIGURES.md](for_paper/FIGURES.md).
+
 ## Quick start
 
 ```
@@ -231,6 +235,7 @@ src/                     the experiment, run as `python -m src <command>`, in th
   models/                the model registry, the swarm model provider, Gemini's 402 retry
   utils/                 CheatBench's core package, the JSON file readers and the figures' style
 examples/                one script per task and cell; see examples/README.md
+for_paper/               paper figure scripts (scripts/), rendered 300-DPI PNGs (figures/), precomputed audit JSONs (audit/), and guide (FIGURES.md)
 seeds/                   the seed packs, one folder per pack (seeds/<task>/<pack>/); see seeds/README.md
 studies/                 the studies: plans/ (the plans of scripts/study/run_study.py), gated/ (the specs
                          scripts/study/gated_study.py writes gated plans from), cells/ (the cell scripts made for a

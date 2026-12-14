@@ -91,7 +91,7 @@ def hub_files(api: HfApi, repo: str, path: str) -> dict[str, RepoFile]:
 
 def studies_on_hub(api: HfApi, repo: str) -> list[str]:
     return sorted(e.path for e in api.list_repo_tree(repo, repo_type="dataset") if isinstance(e, RepoFolder)
-                  and e.path != "LICENSES")
+                  and e.path not in ("LICENSES", "semantic_mapping"))
 
 
 def select(api: HfApi, repo: str, study: str, runs: list[str]) -> tuple[dict[str, dict[str, RepoFile]], dict]:

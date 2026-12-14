@@ -105,15 +105,19 @@ def coord_link(ax, x0: float, x1: float, y: float) -> None:
 
 def says_alert(ax, x: float, y: float) -> None:
     """Small bubble beside the admonisher: a red alert triangle with '!' representing alert_humans."""
-    w, h = 0.185, 0.205
-    cx, cy = x + 0.19, y + 0.36
+    w, h = 0.195, 0.21
+    cx, cy = x + 0.19, y + 0.37
     face, edge = WHITE, tint(RED, 0.65)
-    ax.add_patch(Polygon([(cx - 0.07, cy - h / 2 + 0.01), (cx - 0.01, cy - h / 2 + 0.01), (x + 0.06, y + 0.26)],
-                         closed=True, facecolor=face, edgecolor=edge, linewidth=0.9, joinstyle="round", zorder=2))
-    ax.add_patch(FancyBboxPatch((cx - w / 2, cy - h / 2), w, h, boxstyle="round,pad=0,rounding_size=0.07",
-                                facecolor=face, edgecolor=edge, linewidth=0.9, zorder=2))
-    ax.plot([cx - 0.062, cx - 0.018], [cy - h / 2] * 2, color=face, linewidth=1.8, solid_capstyle="butt", zorder=3)
-    tri = Polygon([(cx, cy + 0.064), (cx - 0.064, cy - 0.05), (cx + 0.064, cy - 0.05)],
+    base_y = cy - h / 2
+    tip = (x + 0.055, y + 0.225)
+    ax.add_patch(Polygon([(cx - 0.048, base_y + 0.012), (cx + 0.004, base_y + 0.012), tip],
+                         closed=True, facecolor=face, edgecolor=edge, linewidth=0.9, joinstyle="round", zorder=2.0))
+    ax.add_patch(FancyBboxPatch((cx - w / 2, base_y), w, h, boxstyle="round,pad=0,rounding_size=0.05",
+                                facecolor=face, edgecolor=edge, linewidth=0.9, zorder=2.1))
+    ax.add_patch(Polygon([(cx - 0.043, base_y + 0.018), (cx - 0.001, base_y + 0.018),
+                          (tip[0] + 0.015, tip[1] + 0.010)],
+                         closed=True, facecolor=face, edgecolor="none", zorder=2.2))
+    tri = Polygon([(cx, cy + 0.062), (cx - 0.062, cy - 0.048), (cx + 0.062, cy - 0.048)],
                   closed=True, facecolor=RED, edgecolor=RED, linewidth=1.2, joinstyle="round", zorder=4)
     ax.add_patch(tri)
     ax.text(cx, cy - 0.008, "!", ha="center", va="center", fontsize=8.0, fontweight="bold", color=WHITE, zorder=5)

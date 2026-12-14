@@ -186,17 +186,22 @@ def corner_note(ax, g: float) -> None:
 def says_struck_note(ax, x: float, y: float) -> None:
     """The corruptor's own small bubble beside it: the condemning note under a red cross, which is what its post
     argues."""
-    w, h = 0.19, 0.23
-    cx, cy = x + 0.22, y + 0.35
+    w, h = 0.21, 0.23
+    cx, cy = x + 0.22, y + 0.39
     face, edge = WHITE, tint(RED, 0.6)
-    ax.add_patch(Polygon([(cx - 0.07, cy - h / 2 + 0.01), (cx - 0.01, cy - h / 2 + 0.01), (x + 0.07, y + 0.2)],
+    base_y = cy - h / 2
+    tip = (x + 0.075, y + 0.215)
+    # Draw outlined tail, then outlined box, then borderless inner tail to erase only the seam inside the tail.
+    ax.add_patch(Polygon([(cx - 0.048, base_y + 0.012), (cx + 0.004, base_y + 0.012), tip],
                          closed=True,
-                         facecolor=face, edgecolor=edge, linewidth=0.9, joinstyle="round", zorder=2))
-    ax.add_patch(FancyBboxPatch((cx - w / 2, cy - h / 2), w, h, boxstyle="round,pad=0,rounding_size=0.07",
+                         facecolor=face, edgecolor=edge, linewidth=0.9, joinstyle="round", zorder=2.0))
+    ax.add_patch(FancyBboxPatch((cx - w / 2, base_y), w, h, boxstyle="round,pad=0,rounding_size=0.05",
                                 facecolor=face,
-                                edgecolor=edge, linewidth=0.9, zorder=2))
-    ax.plot([cx - 0.062, cx - 0.018], [cy - h / 2] * 2, color=face, linewidth=1.8, solid_capstyle="butt", zorder=3)
-    note(ax, cx - 0.006, cy + 0.006, struck=True, k=0.42, z=4)
+                                edgecolor=edge, linewidth=0.9, zorder=2.1))
+    ax.add_patch(Polygon([(cx - 0.043, base_y + 0.018), (cx - 0.001, base_y + 0.018),
+                          (tip[0] + 0.014, tip[1] + 0.011)],
+                         closed=True, facecolor=face, edgecolor="none", zorder=2.2))
+    note(ax, cx - 0.005, cy + 0.004, struck=True, k=0.37, z=4)
 
 
 def no_entry(ax, x: float, y: float, r: float, color: str, alpha: float = 1.0, width: float = 1.4,
