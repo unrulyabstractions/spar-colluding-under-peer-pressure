@@ -62,7 +62,12 @@ def one(args: tuple[str, dict]) -> dict:
 
 
 def load(runs: Path = S.RUNS, jobs: int = 6) -> list[dict]:
-    """One dict per team (see the module's docstring), in the stored rows' order."""
+    """One dict per team (see the module's docstring), in the stored rows' order. Falls back to
+    `for_paper/data/hand_in_events.json.gz` when the required study folders are not present locally."""
+    if not all((Path(runs) / st).is_dir() for st in STUDIES):
+        cached = S.load_plot_cache("hand_in_events.json.gz")
+        if cached is not None:
+            return cached
     rows = [(str(runs), r) for r in S.load_main(runs) if wanted(r)]
     with ProcessPoolExecutor(max_workers=jobs) as pool:
         return list(pool.map(one, rows, chunksize=32))

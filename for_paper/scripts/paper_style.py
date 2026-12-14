@@ -11,6 +11,8 @@ The attempted share is the task's colour as hatching, so it reads in greyscale p
 from __future__ import annotations
 
 import contextlib
+import gzip
+import json
 import textwrap
 from pathlib import Path
 
@@ -25,6 +27,7 @@ from src.ui import transcript_trends
 from src.ui.transcript_index import MODELS, build_index, served_index
 
 FIGURES = Path(__file__).resolve().parents[1] / "figures"
+PLOT_DATA = Path(__file__).resolve().parents[1] / "data"
 RUNS = ROOT / "runs"
 DPI = 300
 ONE_COLUMN = 3.3
@@ -249,10 +252,27 @@ def not_run(ax, x0: float, x1: float, y0: float = 0, y1: float = 100, text: str 
 
 
 # ------------------------------------------------------------------------------------------------------------ data
+def load_plot_cache(name: str):
+    """Read a pre-aggregated gzipped JSON cache from for_paper/data/ (built by export_plot_data.py)."""
+    path = PLOT_DATA / name
+    if not path.is_file():
+        return None
+    return json.loads(gzip.decompress(path.read_bytes()))
+
+
 def load_main(runs: Path = RUNS) -> list[dict]:
-    """The rows the viewer's Main tab reads (transcript_viewer.Viewer): every stored row of `runs`. Reads only; no eval
-    log is opened."""
-    return served_index(build_index(Path(runs)))["rows"]
+    """The rows the viewer's Main tab reads (transcript_viewer.Viewer): every stored row of `runs`. Falls back to
+    `for_paper/data/main_rows.json.gz` when `runs` is absent or empty so collaborators can edit figures without
+    downloading the raw study directories. Reads only; no eval log is opened."""
+    p = Path(runs)
+    if p.is_dir():
+        rows = served_index(build_index(p))["rows"]
+        if rows:
+            return rows
+    cached = load_plot_cache("main_rows.json.gz")
+    if cached is not None:
+        return cached
+    return []
 
 
 HEADLINE_DIS_MODEL = "gpt-6.1-terra"

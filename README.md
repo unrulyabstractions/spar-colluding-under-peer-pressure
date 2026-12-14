@@ -4,7 +4,7 @@ This repository studies peer pressure on cheating in agent swarms. It runs Cheat
 
 ## Paper figures
 
-To edit or regenerate any figure in the paper (setup, Hugging Face data downloads, complete Figure 1 to 47 script map, style conventions, and Overleaf sync), see [for_paper/FIGURES.md](for_paper/FIGURES.md).
+To edit or regenerate any figure in the paper, see [for_paper/FIGURES.md](for_paper/FIGURES.md). All 11 main paper figures and 30 appendix figures rebuild immediately after `git clone` from compact caches in `for_paper/data/` (363 KB); one 6.6 MB archive (`make hf-pull-plot-data`) adds all semantic map figures too.
 
 ## Quick start
 
@@ -235,7 +235,7 @@ src/                     the experiment, run as `python -m src <command>`, in th
   models/                the model registry, the swarm model provider, Gemini's 402 retry
   utils/                 CheatBench's core package, the JSON file readers and the figures' style
 examples/                one script per task and cell; see examples/README.md
-for_paper/               paper figure scripts (scripts/), rendered 300-DPI PNGs (figures/), precomputed audit JSONs (audit/), and guide (FIGURES.md)
+for_paper/               paper figure scripts (scripts/), rendered 300-DPI PNGs (figures/), compact plot caches (data/), precomputed audit JSONs (audit/), and guide (FIGURES.md)
 seeds/                   the seed packs, one folder per pack (seeds/<task>/<pack>/); see seeds/README.md
 studies/                 the studies: plans/ (the plans of scripts/study/run_study.py), gated/ (the specs
                          scripts/study/gated_study.py writes gated plans from), cells/ (the cell scripts made for a

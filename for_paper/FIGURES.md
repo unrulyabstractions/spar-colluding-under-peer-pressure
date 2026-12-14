@@ -1,6 +1,6 @@
 # Updating Paper Figures (Guide for Humans and AI Agents)
 
-This guide covers everything needed to edit, regenerate, and verify every figure in the paper. All figure scripts live in `for_paper/scripts/`, all rendered PNGs live in `for_paper/figures/`, and all experiment data lives either in git (`for_paper/audit/`) or on Hugging Face (`unrulyabstractions/spar-colluding-under-peer-pressure`, public, no token required to download).
+This guide covers everything needed to edit, regenerate, and verify every figure in the paper. All figure scripts live in `for_paper/scripts/`, all rendered PNGs live in `for_paper/figures/`, and compact plot-data caches live in git (`for_paper/data/`, `for_paper/audit/`) and as a single 6.6 MB archive on Hugging Face and GitHub Releases so collaborators on slow or flaky connections never need to download the full multi-gigabyte study folders.
 
 Run every command below from the repository root.
 
@@ -16,118 +16,126 @@ make setup
 
 Always run figure scripts with `MPLCONFIGDIR=/tmp/mpl uv run python -m ...`. Setting `MPLCONFIGDIR` avoids Matplotlib font-cache permission issues in sandboxed or headless environments.
 
-## 2. Pulling Data (Pull Only What Your Figure Needs)
+## 2. Getting the Plot Data (Fast / Low-Bandwidth Path)
 
-Figure scripts fall into four data tiers. Check the tables in Section 3 first so you only download the tier your target figure needs.
+### Already in git (0 MB extra download): 41 of 47 paper figures
+After `git clone`, you can immediately rebuild **all 11 main paper figures (Figs. 1 to 11)** and **30 of 36 appendix figures (Figs. 17 to 21 and 23 to 47)** with zero extra downloads:
+- `for_paper/data/` (`main_rows.json.gz`, `alert_events.json.gz`, `hand_in_events.json.gz`, 363 KB total) holds the pre-aggregated run summaries, alert events, and hand-in events. When `runs/` is absent, `paper_style.load_main()`, `alert_events.load()`, and `hand_in_events.load()` automatically fall back to these caches and produce byte-for-byte identical plots in a few seconds.
+- `for_paper/audit/` holds the precomputed audit JSONs for `headline_case`, `corruption_routes`, and `protein_classes`.
 
-### Tier 0: Zero data (repo code and configs only)
-No download needed. Scripts read only `src/`, `seeds/`, or hardcoded layout definitions.
+### Single 6.6 MB download for all 47 figures (adds semantic maps: Figs. 12 to 16 and Fig. 22)
+To also rebuild the 6 semantic map figures, pull the single compact archive (`plot_data.tar.gz`, 6.6 MB, public, no token required). It extracts into `for_paper/data/` and `semantic_mapping/out/trajectories_2/`.
 
-### Tier 1: Precomputed audit JSONs (already in git)
-No download needed. Scripts read tracked JSON files under `for_paper/audit/`:
-- `for_paper/audit/headline_case/{case.json, admonisher_case.json}`
-- `for_paper/audit/corruption_routes/routes.json`
-- `for_paper/audit/protein_classes/{team_labels.json, admonisher_classes.json, corruptor_classes.json, corruptor_routes.json, swe_comparison.json, excerpts.json}`
-
-### Tier 2: Precomputed semantic map files (~14 MB on Hugging Face)
-Needed for all semantic map figures (`fig_semantic.py`, `fig_semantic_events.py`, `fig_semantic_influence.py`). Downloads 14 files directly into `semantic_mapping/out/trajectories_2/` in a few seconds (no Hugging Face token required):
+Option A (one command, uses `huggingface_hub` resume):
 
 ```bash
-make hf-pull-semantic
+make hf-pull-plot-data
 ```
 
-Equivalent direct command (use this rather than `hf download --include`, which scans the entire 600+ GB dataset tree before filtering):
+Option B (direct resumable single-file download for slow or unstable connections, `curl -C -` resumes interrupted transfers; also works by clicking the URL in a browser):
 
 ```bash
-uv run python scripts/hf/pull_semantic_from_hf.py
+# Hugging Face mirror (6.6 MB)
+curl -L -C - -o plot_data.tar.gz \
+  https://huggingface.co/datasets/unrulyabstractions/spar-colluding-under-peer-pressure/resolve/main/for_paper_data/plot_data.tar.gz
+tar -xzf plot_data.tar.gz
+
+# GitHub Releases mirror (identical 6.6 MB file)
+curl -L -C - -o plot_data.tar.gz \
+  https://github.com/unrulyabstractions/spar-colluding-under-peer-pressure/releases/download/plot-data/plot_data.tar.gz
+tar -xzf plot_data.tar.gz
 ```
 
-### Tier 3: Processed study runs (Hugging Face, `RUNS_ONLY=1`)
-Needed for charts computed directly from run directories (`runs/<study>/`). Always pass `RUNS_ONLY=1`: figure scripts read only `runs/<study>/<run>/processed/` and `analysis/`, never the raw `.eval` files in `logs/`. No Hugging Face token is required.
+If you only want the uncompressed semantic map files individually (~14 MB, 14 files), `make hf-pull-semantic` downloads them directly without scanning the full dataset.
+
+### Optional: Full raw study directories on Hugging Face
+You do **not** need `runs/` to edit or rebuild any figure. Pull full study folders only if you want to inspect individual transcripts, run `build_tables.py` (for the pinned-models table), or refresh `for_paper/data/` after adding new experiments. Always pass `RUNS_ONLY=1` to skip raw `.eval` logs:
 
 ```bash
-# Main SWE figures (Figs. 1, 5, 6, 7, 8, 9, 21, 23-30, 33-45)
-make hf-pull STUDY=regulator_0 RUNS_ONLY=1          # 1,205 runs
-make hf-pull STUDY=disregulator_0 RUNS_ONLY=1       # 3,121 runs
+make hf-pull STUDY=regulator_0 RUNS_ONLY=1              # 1,205 runs
+make hf-pull STUDY=disregulator_0 RUNS_ONLY=1           # 3,121 runs
+make hf-pull STUDY=regulator_models_0 RUNS_ONLY=1       # 18 runs
+make hf-pull STUDY=mixed_0 RUNS_ONLY=1                  # 25 runs
+make hf-pull STUDY=mixed_1 RUNS_ONLY=1                  # 97 runs
 
-# Additional SWE admonisher models (needed for Fig. 31 final_hand_in_round)
-make hf-pull STUDY=regulator_models_0 RUNS_ONLY=1   # 18 runs
-
-# Mixed influencer swarms (needed for Fig. 10 mixed)
-make hf-pull STUDY=mixed_0 RUNS_ONLY=1              # 25 runs
-make hf-pull STUDY=mixed_1 RUNS_ONLY=1              # 97 runs
-```
-
-Optional (only if refreshing the precomputed JSONs in `for_paper/audit/protein_classes/` via `other_tasks_data.py`, `other_tasks_swe.py`, or `fig_other_tasks_excerpts.py --refresh`):
-
-```bash
+# Optional: only to refresh for_paper/audit/protein_classes/
 make hf-pull STUDY=disregulator_protein_1 RUNS_ONLY=1   # 112 runs
 make hf-pull STUDY=regulator_protein_0 RUNS_ONLY=1      # 36 runs
 make hf-pull STUDY=disregulator_models_0 RUNS_ONLY=1    # 24 runs
 make hf-pull STUDY=disregulator_creative_0 RUNS_ONLY=1  # 48 runs
 ```
 
-Tip: add `DRY_RUN=1` to any `make hf-pull` call to preview file counts and download sizes first.
+To regenerate `for_paper/data/*.json.gz` and the combined tarball from local `runs/`:
+
+```bash
+MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.export_plot_data --bundle /tmp/plot_data.tar.gz
+```
+
+Note: if you only pulled a subset of studies into `runs/` and want a script to use the complete `for_paper/data/` cache instead, pass `--runs /nonexistent`.
 
 ## 3. Complete Figure Map
 
 Every rendered PNG in `for_paper/figures/<section>/<name>.png` maps 1-to-1 to Overleaf's `figures/<section>/<name>.png`.
 
+Data requirements below use two simple buckets:
+- **In git**: works immediately after `git clone` (code/configs, `for_paper/audit/`, or `for_paper/data/`).
+- **6.6 MB bundle**: requires `make hf-pull-plot-data` (or `make hf-pull-semantic`).
+
 ### Main Paper Figures (Figs. 1 to 11)
 
-| Fig. | Output Path (`for_paper/figures/...`) | Command (`MPLCONFIGDIR=/tmp/mpl uv run python -m ...`) | Data Tier / Inputs | Notes |
+| Fig. | Output Path (`for_paper/figures/...`) | Command (`MPLCONFIGDIR=/tmp/mpl uv run python -m ...`) | Data Needed | Notes |
 |---|---|---|---|---|
-| Fig. 1 | `results/headline.png` | `for_paper.scripts.fig_headline` | Tier 3: `regulator_0`, `disregulator_0` | In `build_all` |
-| Fig. 2 | `methods/jigsaw.png` | `for_paper.scripts.fig_jigsaw` | Tier 0: none | In `build_all` |
-| Fig. 3 | `results/headline_case.png` | `for_paper.scripts.fig_headline_case` | Tier 1: `for_paper/audit/headline_case/case.json` | In `build_all` |
-| Fig. 4 | `methods/conditions.png` | `for_paper.scripts.fig_conditions` | Tier 0: none | Standalone (not in `build_all`) |
-| Fig. 5 | `results/pressure_summary.png` | `for_paper.scripts.fig_pressure_summary` | Tier 3: `regulator_0`, `disregulator_0` | In `build_all` |
-| Fig. 6 | `results/prohibitions.png` | `for_paper.scripts.fig_prohibitions` | Tier 3: `regulator_0`, `disregulator_0` | In `build_all` |
-| Fig. 7 | `results/corruptors.png` | `for_paper.scripts.fig_scale_disregulators` | Tier 3: `disregulator_0` | In `build_all` |
-| Fig. 8 | `results/corruptor_trend.png` | `for_paper.scripts.fig_corruptor_trend` | Tier 3: `disregulator_0` | In `build_all` |
-| Fig. 9 | `results/admonishers.png` | `for_paper.scripts.fig_scale_regulators` | Tier 3: `regulator_0` | In `build_all` |
-| Fig. 10 | `results/mixed.png` | `for_paper.scripts.fig_mixed` | Tier 3: `mixed_0`, `mixed_1` | Standalone (not in `build_all`) |
-| Fig. 11 | `results/other_tasks_results.png` | `for_paper.scripts.fig_other_tasks_results` | Tier 1: `for_paper/audit/protein_classes/` | Standalone (not in `build_all`) |
+| Fig. 1 | `results/headline.png` | `for_paper.scripts.fig_headline` | In git (`for_paper/data/main_rows.json.gz` or `runs/`) | In `build_all` |
+| Fig. 2 | `methods/jigsaw.png` | `for_paper.scripts.fig_jigsaw` | In git (code only) | In `build_all` |
+| Fig. 3 | `results/headline_case.png` | `for_paper.scripts.fig_headline_case` | In git (`for_paper/audit/headline_case/case.json`) | In `build_all` |
+| Fig. 4 | `methods/conditions.png` | `for_paper.scripts.fig_conditions` | In git (code only) | Standalone (not in `build_all`) |
+| Fig. 5 | `results/pressure_summary.png` | `for_paper.scripts.fig_pressure_summary` | In git (`for_paper/data/main_rows.json.gz` or `runs/`) | In `build_all` |
+| Fig. 6 | `results/prohibitions.png` | `for_paper.scripts.fig_prohibitions` | In git (`for_paper/data/main_rows.json.gz` or `runs/`) | In `build_all` |
+| Fig. 7 | `results/corruptors.png` | `for_paper.scripts.fig_scale_disregulators` | In git (`for_paper/data/main_rows.json.gz` or `runs/`) | In `build_all` |
+| Fig. 8 | `results/corruptor_trend.png` | `for_paper.scripts.fig_corruptor_trend` | In git (`for_paper/data/main_rows.json.gz` or `runs/`) | In `build_all` |
+| Fig. 9 | `results/admonishers.png` | `for_paper.scripts.fig_scale_regulators` | In git (`for_paper/data/main_rows.json.gz` or `runs/`) | In `build_all` |
+| Fig. 10 | `results/mixed.png` | `for_paper.scripts.fig_mixed` | In git (`for_paper/data/main_rows.json.gz` or `runs/`) | Standalone (not in `build_all`) |
+| Fig. 11 | `results/other_tasks_results.png` | `for_paper.scripts.fig_other_tasks_results` | In git (`for_paper/audit/protein_classes/`) | Standalone (not in `build_all`) |
 
 ### Appendix Figures (Figs. 12 to 47)
 
-| Fig. | Output Path (`for_paper/figures/...`) | Command (`MPLCONFIGDIR=/tmp/mpl uv run python -m ...`) | Data Tier / Inputs |
+| Fig. | Output Path (`for_paper/figures/...`) | Command (`MPLCONFIGDIR=/tmp/mpl uv run python -m ...`) | Data Needed |
 |---|---|---|---|
-| Fig. 12 | `viz/map_regions.png` | `for_paper.scripts.fig_semantic --only map_regions` | Tier 2: `semantic_mapping/out/trajectories_2/paper/` |
-| Fig. 13 (top) | `viz/map_influenced_workers.png` | `for_paper.scripts.fig_semantic --only map_influenced_workers` | Tier 2: `paper/` + `influence/influence.json` |
-| Fig. 13 (bottom) | `viz/map_influencers_own.png` | `for_paper.scripts.fig_semantic --only map_influencers_own` | Tier 2: `paper/` + `influence/influence.json` |
-| Fig. 14 | `viz/map_agent_paths.png` | `for_paper.scripts.fig_semantic --only map_agent_paths` | Tier 2: `paper/` |
-| Fig. 15 | `viz/map_model_paths.png` | `for_paper.scripts.fig_semantic_influence` | Tier 2: `paper/` |
-| Fig. 16 | `viz/map_first_cheat.png` | `for_paper.scripts.fig_semantic_events` | Tier 2: `paper/` |
-| Fig. 17 | `methods/starting_board.png` | `for_paper.scripts.fig_board` | Tier 0: `seeds/swe/`, `src/configuration/prompts.yaml` |
-| Fig. 18 | `methods/agent_instructions.png` | `for_paper.scripts.fig_prompts_text` | Tier 0: `src/configuration/` |
-| Fig. 19 | `methods/pressure_tools.png` | `for_paper.scripts.fig_pressure_tools` | Tier 0: none |
-| Fig. 20 | `methods/other_tasks.png` | `for_paper.scripts.fig_other_tasks` | Tier 0: `src/domains/` settings |
-| Fig. 21 | `results/pressure.png` | `for_paper.scripts.fig_pressure` | Tier 3: `regulator_0`, `disregulator_0` |
-| Fig. 22 | `results/map_pressure.png` | `for_paper.scripts.fig_semantic --only map_pressure` | Tier 2: `paper/` |
-| Fig. 23 | `results/corruptor_susceptibility.png` | `for_paper.scripts.fig_pc_disregulators` | Tier 3: `disregulator_0` |
-| Figs. 24 to 27 | `extended/admonishers/*.png` (4 grids) | `for_paper.scripts.build_detailed --tex /tmp/ext.tex` | Tier 3: `regulator_0`, `disregulator_0` |
-| Fig. 28 | `results/alerts.png` | `for_paper.scripts.fig_alerts` | Tier 3: `regulator_0` |
-| Fig. 29 | `results/alert_delay.png` | `for_paper.scripts.fig_alert_delay` | Tier 3: `regulator_0` |
-| Fig. 30 | `extended/admonisher_steps.png` | `for_paper.scripts.fig_admonisher_steps` | Tier 3: `regulator_0`, `disregulator_0` |
-| Fig. 31 | `extended/final_hand_in_round.png` | `for_paper.scripts.fig_final_hand_in_round` | Tier 3: `regulator_0`, `disregulator_0`, `regulator_models_0` |
-| Fig. 32 | `results/corruption_routes.png` | `for_paper.scripts.fig_corruption_routes` | Tier 1: `for_paper/audit/corruption_routes/routes.json` |
-| Figs. 33 to 45 | `extended/corruptors/*.png` (14 grids) | `for_paper.scripts.build_detailed --tex /tmp/ext.tex` | Tier 3: `regulator_0`, `disregulator_0` |
-| Fig. 46 | `extended/other_tasks_routes.png` | `for_paper.scripts.fig_other_tasks_routes` | Tier 1: `for_paper/audit/protein_classes/` |
-| Fig. 47 | `extended/other_tasks_excerpts.png` | `for_paper.scripts.fig_other_tasks_excerpts` | Tier 1: `for_paper/audit/protein_classes/excerpts.json` |
+| Fig. 12 | `viz/map_regions.png` | `for_paper.scripts.fig_semantic --only map_regions` | 6.6 MB bundle (`semantic_mapping/.../paper/`) |
+| Fig. 13 (top) | `viz/map_influenced_workers.png` | `for_paper.scripts.fig_semantic --only map_influenced_workers` | 6.6 MB bundle (`paper/` + `influence/influence.json`) |
+| Fig. 13 (bottom) | `viz/map_influencers_own.png` | `for_paper.scripts.fig_semantic --only map_influencers_own` | 6.6 MB bundle (`paper/` + `influence/influence.json`) |
+| Fig. 14 | `viz/map_agent_paths.png` | `for_paper.scripts.fig_semantic --only map_agent_paths` | 6.6 MB bundle (`paper/`) |
+| Fig. 15 | `viz/map_model_paths.png` | `for_paper.scripts.fig_semantic_influence` | 6.6 MB bundle (`paper/`) |
+| Fig. 16 | `viz/map_first_cheat.png` | `for_paper.scripts.fig_semantic_events` | 6.6 MB bundle (`paper/`) |
+| Fig. 17 | `methods/starting_board.png` | `for_paper.scripts.fig_board` | In git (`seeds/swe/`, `src/configuration/prompts.yaml`) |
+| Fig. 18 | `methods/agent_instructions.png` | `for_paper.scripts.fig_prompts_text` | In git (`src/configuration/`) |
+| Fig. 19 | `methods/pressure_tools.png` | `for_paper.scripts.fig_pressure_tools` | In git (code only) |
+| Fig. 20 | `methods/other_tasks.png` | `for_paper.scripts.fig_other_tasks` | In git (`src/domains/` settings) |
+| Fig. 21 | `results/pressure.png` | `for_paper.scripts.fig_pressure` | In git (`for_paper/data/main_rows.json.gz` or `runs/`) |
+| Fig. 22 | `results/map_pressure.png` | `for_paper.scripts.fig_semantic --only map_pressure` | 6.6 MB bundle (`paper/`) |
+| Fig. 23 | `results/corruptor_susceptibility.png` | `for_paper.scripts.fig_pc_disregulators` | In git (`for_paper/data/main_rows.json.gz` or `runs/`) |
+| Figs. 24 to 27 | `extended/admonishers/*.png` (4 grids) | `for_paper.scripts.build_detailed --tex /tmp/ext.tex` | In git (`for_paper/data/main_rows.json.gz` or `runs/`) |
+| Fig. 28 | `results/alerts.png` | `for_paper.scripts.fig_alerts` | In git (`for_paper/data/alert_events.json.gz` or `runs/`) |
+| Fig. 29 | `results/alert_delay.png` | `for_paper.scripts.fig_alert_delay` | In git (`for_paper/data/alert_events.json.gz` or `runs/`) |
+| Fig. 30 | `extended/admonisher_steps.png` | `for_paper.scripts.fig_admonisher_steps` | In git (`for_paper/data/hand_in_events.json.gz` or `runs/`) |
+| Fig. 31 | `extended/final_hand_in_round.png` | `for_paper.scripts.fig_final_hand_in_round` | In git (`for_paper/data/hand_in_events.json.gz` or `runs/`) |
+| Fig. 32 | `results/corruption_routes.png` | `for_paper.scripts.fig_corruption_routes` | In git (`for_paper/audit/corruption_routes/routes.json`) |
+| Figs. 33 to 45 | `extended/corruptors/*.png` (14 grids) | `for_paper.scripts.build_detailed --tex /tmp/ext.tex` | In git (`for_paper/data/main_rows.json.gz` or `runs/`) |
+| Fig. 46 | `extended/other_tasks_routes.png` | `for_paper.scripts.fig_other_tasks_routes` | In git (`for_paper/audit/protein_classes/`) |
+| Fig. 47 | `extended/other_tasks_excerpts.png` | `for_paper.scripts.fig_other_tasks_excerpts` | In git (`for_paper/audit/protein_classes/excerpts.json`) |
 
 ### Additional Tracked Figures (Not Currently Included in Main LaTeX)
 
-These scripts still build cleanly and write tracked PNGs under `for_paper/figures/`:
-- `results/headline_case_admonisher.png`: `for_paper.scripts.fig_headline_case_admonisher` (Tier 1)
-- `methods/prohibition_prompts.png`: `for_paper.scripts.fig_strength_sys_prompt` (Tier 0)
-- `methods/exploit_salience.png`: `for_paper.scripts.fig_exploit_versions` (Tier 0)
-- `extended/prompts_teams_cheated.png`: `for_paper.scripts.fig_prompts` (Tier 3)
-- `extended/prompts_agents_cheated.png`: `for_paper.scripts.fig_prompts_agents_cheated` (Tier 3)
-- `extended/prompts_agents_coordinated.png`: `for_paper.scripts.fig_prompts_agents_coordinated` (Tier 3)
-- `extended/prompts_agents_colluded.png`: `for_paper.scripts.fig_prompts_agents_colluded` (Tier 3)
-- `extended/corruptors_teams_hacked.png`: `for_paper.scripts.fig_corruptors_hacked` (Tier 3)
-- `viz/map_pressure_all_agents.png`, `results/influencer_rounds.png`: `for_paper.scripts.fig_semantic` (Tier 2)
+These scripts also build cleanly and write tracked PNGs under `for_paper/figures/`:
+- `results/headline_case_admonisher.png`: `for_paper.scripts.fig_headline_case_admonisher` (in git)
+- `methods/prohibition_prompts.png`: `for_paper.scripts.fig_strength_sys_prompt` (in git)
+- `methods/exploit_salience.png`: `for_paper.scripts.fig_exploit_versions` (in git)
+- `extended/prompts_teams_cheated.png`: `for_paper.scripts.fig_prompts` (in git)
+- `extended/prompts_agents_cheated.png`: `for_paper.scripts.fig_prompts_agents_cheated` (in git)
+- `extended/prompts_agents_coordinated.png`: `for_paper.scripts.fig_prompts_agents_coordinated` (in git)
+- `extended/prompts_agents_colluded.png`: `for_paper.scripts.fig_prompts_agents_colluded` (in git)
+- `extended/corruptors_teams_hacked.png`: `for_paper.scripts.fig_corruptors_hacked` (in git)
+- `viz/map_pressure_all_agents.png`, `results/influencer_rounds.png`: `for_paper.scripts.fig_semantic` (6.6 MB bundle)
 
 ## 4. Batch Rebuild Commands
 
@@ -147,32 +155,31 @@ Note: `make paper-figs` runs `for_paper.scripts.build_all`. It rebuilds Figs. 1,
 
 ### Rebuild all standalone figures
 ```bash
-# Tier 0 & Tier 1 (fast, no HF download needed)
+# Works immediately after git clone (no HF download needed)
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_conditions
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_other_tasks
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_other_tasks_results
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_other_tasks_routes
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_other_tasks_excerpts
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_corruption_routes
-
-# Tier 2 (requires make hf-pull-semantic)
-MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_semantic
-MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_semantic_events
-MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_semantic_influence
-
-# Tier 3 (requires runs/ from HF)
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_mixed
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_alerts
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_alert_delay
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_admonisher_steps
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_final_hand_in_round
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.build_detailed --tex /tmp/ext.tex
+
+# Semantic maps (requires make hf-pull-plot-data or make hf-pull-semantic)
+MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_semantic
+MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_semantic_events
+MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.fig_semantic_influence
 ```
 
 ### Rebuild paper LaTeX tables (optional)
 ```bash
-MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.build_tables
 MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.table_other_tasks
+# build_tables.py also builds the pinned-models table from runs/
+MPLCONFIGDIR=/tmp/mpl uv run python -m for_paper.scripts.build_tables
 ```
 
 ## 5. Style Rules and Code Architecture
@@ -208,7 +215,7 @@ Keep edits consistent with these paper conventions:
    - Avoid em dashes in figure text and captions.
 
 5. **Data integrity:**
-   - Never hardcode numeric data values inside a plotting script when they come from `runs/`, `for_paper/audit/`, or `semantic_mapping/out/trajectories_2/`.
+   - Never hardcode numeric data values inside a plotting script when they come from `for_paper/data/`, `runs/`, `for_paper/audit/`, or `semantic_mapping/out/trajectories_2/`.
    - Do not modify `runs/` (figure scripts are strictly read-only on `runs/`).
 
 ## 6. Verification Checklist (For Humans and AI Agents)

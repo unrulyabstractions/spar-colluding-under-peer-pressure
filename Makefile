@@ -90,6 +90,10 @@ hf-pull:  ## download STUDY's runs and eval logs from the dataset spar-colluding
 	@test -n "$(STUDY)" || { echo "make hf-pull: give STUDY=<study>, e.g. make hf-pull STUDY=ian_influencers_0 RUN=<run>"; exit 2; }
 	@$(PY) scripts/hf/pull_runs_from_hf.py "$(STUDY)" $(if $(findstring command line,$(origin RUN)),--run "$(RUN)") $(if $(RUNS_ONLY),--runs-only) $(if $(DRY_RUN),--dry-run) $(if $(FORCE),--force) $(if $(DEST),--dest "$(DEST)")
 
+.PHONY: hf-pull-plot-data
+hf-pull-plot-data:  ## download and extract the single compact plot-data bundle (~6.6 MB) needed to rebuild all 47 paper figures (DEST=<dir> for another root)
+	@$(PY) scripts/hf/pull_plot_data.py $(if $(DEST),--dest "$(DEST)")
+
 .PHONY: hf-pull-semantic
 hf-pull-semantic:  ## download the precomputed semantic map files (~14 MB) for fig_semantic*.py into semantic_mapping/out/trajectories_2/ (DRY_RUN=1 to list, DEST=<dir> for another root)
 	@$(PY) scripts/hf/pull_semantic_from_hf.py $(if $(DRY_RUN),--dry-run) $(if $(DEST),--dest "$(DEST)")

@@ -61,7 +61,12 @@ def one(args: tuple[str, dict]) -> dict:
 
 
 def load(runs: Path = S.RUNS) -> list[dict]:
-    """One dict per admonisher swarm (see the module's docstring), in the stored rows' order."""
+    """One dict per admonisher swarm (see the module's docstring), in the stored rows' order. Falls back to
+    `for_paper/data/alert_events.json.gz` when `runs/regulator_0` is not present locally."""
+    if not (Path(runs) / STUDY).is_dir():
+        cached = S.load_plot_cache("alert_events.json.gz")
+        if cached is not None:
+            return cached
     return [one((str(runs), r)) for r in S.load_main(runs) if wanted(r)]
 
 
