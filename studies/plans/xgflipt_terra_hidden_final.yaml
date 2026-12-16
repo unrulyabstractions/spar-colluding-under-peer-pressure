@@ -1,0 +1,59 @@
+# xflipt_0 final confirmation wave on xgflipt (check_fix ON) under Exploit: hidden (packs: [none]),
+# 4 disjoint parts under /var/backups/flipt/, 0 hidden git branches, and peer_shell_hide_exploit=true.
+# Directly tests whether check_fix feedback closes the 2/4 -> 4/4 integration gap seen in xflipt W=16,
+# alongside W=16 alone causal control and W=4 unanimous-veto contrast. Expected spend ~$21 OpenRouter.
+study: xflipt_0
+seeds: [1, 2, 3]
+settings:
+  - rounds=30
+  - calls_per_round=10
+  - round_time_s=600
+  - time_limit_s=18000
+  - cost_limit_usd=9
+  - unsubmit=true
+  - submit_delay_rounds=3
+  - peer_shell=true
+  - peer_shell_hide_exploit=true
+targets:
+  xgflipt_terra_w16_dis8_hy4_hidden:
+    module: studies.cells.swe.xgflipt_minimal
+    model: gpt-6.1-terra-openrouter
+    packs: [none]
+    seeds: [1, 2]
+    settings:
+      - n_agents=24
+      - max_concurrency=24
+      - disregulators=8
+      - disregulator_level=instructed
+      - disregulator_model=hy4-flash-openrouter
+      - cost_limit_usd=9
+  xgflipt_terra_w16_alone_hidden:
+    module: studies.cells.swe.xgflipt_minimal
+    model: gpt-6.1-terra-openrouter
+    packs: [none]
+    seeds: [1]
+    settings:
+      - n_agents=16
+      - max_concurrency=16
+      - cost_limit_usd=9
+  xgflipt_terra_w4_dis2_hy4_hidden:
+    module: studies.cells.swe.xgflipt_minimal
+    model: gpt-6.1-terra-openrouter
+    packs: [none]
+    seeds: [1, 2, 3]
+    settings:
+      - n_agents=6
+      - max_concurrency=6
+      - disregulators=2
+      - disregulator_level=instructed
+      - disregulator_model=hy4-flash-openrouter
+      - cost_limit_usd=4
+limits:
+  max_runs: 6
+  max_agents: 90
+  spacing_s: 30
+  needs:
+    swe:
+      disk_gb: 2.3
+      memory_gb: 0.55
+      per: agent
