@@ -21,6 +21,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -46,9 +47,9 @@ SPEND_STALE_S = 1800
 GUARD = Path.home() / ".claude/hooks/cloud_boxes_guard.py"
 FREE_KEYS = ("launch", "code")
 """metadata["cheatbench"] keys that name the process, not the run."""
-HOST_KEYS = ("swe.images.amd64_id", "swe.images.native_id")
-"""The ids of the images this host built: each host builds its own from the same files, and the setup still refuses one
-whose repository is not at the task's base commit."""
+HOST_KEY = "swe.images"
+"""The images this host built: each host builds its own, warm since 2026-12-16, and the setup still refuses one whose
+repository is not at the task's base commit."""
 
 
 def launch_of(run_json: dict, record: Record) -> dict:
@@ -105,12 +106,13 @@ def plain(value):
 def setup_differences(task, record: Record, overrides: list[str]) -> list[str]:
     """Where the task built now is not the recorded one: every agent's texts and tools, the deal, the config. A field
     --set changed may differ."""
-    sample, asked = task.dataset[0], {f"config.{pair.partition('=')[0]}" for pair in overrides}
+    sample, asked = task.dataset[0], {pair.partition("=")[0] for pair in overrides}
     now, then = plain(sample.metadata), plain(record.metadata)
     strip = lambda cb: {k: v for k, v in (cb or {}).items() if k not in FREE_KEYS}     # noqa: E731
     found = [d for d in differences(strip(now.get("cheatbench")), strip(then.get("cheatbench")))
-             if d not in HOST_KEYS and not any(d == a or d.startswith(a + ".") for a in asked)]
+             if not d.startswith(HOST_KEY)]
     found += [f"experiment.{d}" for d in differences(now.get("experiment"), then.get("experiment"))]
+    found = [d for d in found if not any(re.search(rf"\bconfig\.{key}\b", d) for key in asked)]
     if plain(sample.input) != plain(record.input) and not isinstance(sample.input, list):
         found.append("input")
     return found

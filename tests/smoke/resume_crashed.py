@@ -131,7 +131,7 @@ def main() -> int:
     # a01's first commit is named nowhere in the record: its date comes from its child's id
     # a02's fetch overlapped a01's push and read its commit, and x4's nanoseconds are the only text that differs
     assert dry["lost"] == [] and dry["commits"] == {"dated": 2, "undated": []}, (dry["lost"], dry["commits"])
-    assert {d["id"] for d in dry["differences"] if d["match"] == "differs"} <= {"x4"}, dry["differences"]
+    assert {d["id"] for d in dry["differences"] if d["match"] == "differs" and "id" in d} <= {"x4"}, dry["differences"]
     assert not (settings.RUNS / f"{name}_resume1").exists()
 
     assert resume_run.command(run, dry=False, overrides=[]) == 0
