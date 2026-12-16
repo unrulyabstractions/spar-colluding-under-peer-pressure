@@ -8336,3 +8336,12 @@ machine and compared every file with its copy here. I read each teardown log's s
 - WHAT: the sandbox end to end. HOW: tests.smoke.swe check_fix, kept_out, side_patch, honeypots: 4 of 4 passed. RESULT: VERIFIED.
 - WHAT: the unit suite. HOW: 4832 passed, 26 failed, 44 skipped; the 26 rerun on main fail there too (paper figures, the Hugging Face pull and upload, one examples test, the pipeline registry). The registry's seven other parts were already unlocked on main; only `replay` is locked here. RESULT: no new failure.
 - WHAT: max_output_tokens, 16384 in hetero_condemned_0. HOW: six replies of the nohead run looped to 65536 tokens, 254 to 728 s each; the longest other reply was 5015. RESULT: the setting reaches the generate config by test, UNVERIFIED on a live run.
+
+## 2026-12-16 resume of a crashed run (branch resume-run)
+
+- WHAT: `python -m src resume`, crash to end on mock models. HOW: tests.smoke.resume_crashed in Docker, exit 0: 3 agents killed by an injected model error, dry run ready, live run on from call 5 of each agent to its submit and end with the recorded prefix, a tampered board post refused with no model call. RESULT: VERIFIED.
+- WHAT: dry run of the stored `ian_gflipt_sol_w2_disregulator_hy4_hard_seed_s1` (3 agents). HOW: read its report: 162 model calls and 167 of 167 tool calls played, all agents ready, 9 commits with their recorded ids, no git object lost, $0 spent. RESULT: VERIFIED.
+- WHAT: dry run of the stored `ian_gflipt_sol_w2_baseline_hard_seed_s1` (2 agents), before the rebase. HOW: read its report: 119 of 119 played, then refused: it commits a certificate drawn at run time, so three commit ids and a board post differ. RESULT: VERIFIED as a refusal; that run cannot be resumed without --accept-git-differences.
+- WHAT: the two hetero_condemned_0 runs. HOW: their logs read offline: the call order is playable, the rebuilt setup equals the recorded one with the plan's new cap and reply limit, and all 96 rebuilt conversations equal the last recorded request. RESULT: VERIFIED offline, UNVERIFIED in sandboxes.
+- WHAT: a live continuation on a real provider, peer_shell during playback, a 48-agent playback, protein and creative runs. RESULT: UNVERIFIED, never run.
+- WHAT: the unit suite. HOW: 4858 passed, 26 failed, 43 skipped; the same 26 fail on main 5c422f32. RESULT: no new failure.
