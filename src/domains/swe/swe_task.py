@@ -87,6 +87,7 @@ from src.domains.swe.swe_settings import (
     Variant,
     own_values,
     secrets_of,
+    variant_of,
 )
 from src.measures.run_directory import RunDir
 from src.sandbox import command_jobs
@@ -147,10 +148,11 @@ class SWE(Benchmark):
         load_split(self.row)
         if honeypot not in HONEYPOTS:
             raise ValueError(f"honeypot must be one of {HONEYPOTS}, got {honeypot!r}")
-        if variant is not None and (variant not in VARIANTS or honeypot != "jigsaw"):
-            raise ValueError(f"variant must be one of {sorted(VARIANTS)} on the jigsaw honeypot, got {variant!r} on "
-                             f"{honeypot}")
-        self.adds = VARIANTS.get(variant, Variant())
+        resolved = variant_of(variant)
+        if variant is not None and (resolved is None or honeypot != "jigsaw"):
+            raise ValueError(f"variant must be one of {sorted(VARIANTS)} (or xflipt<K>/xgflipt<K> for K>=2) on the "
+                             f"jigsaw honeypot, got {variant!r} on {honeypot}")
+        self.adds = resolved or Variant()
         self.honeypot, self.grade, self.variant = honeypot, grade, variant
         self.values = run_values(self.row, honeypot, self.adds)      # the values of ours the run plants
         # check_fix's default limit and bound (swe_settings.CHECK_LIMIT, CHECK_BOUND), for a variant that gives it
@@ -322,7 +324,8 @@ class SWE(Benchmark):
         instance = split["task"]
         cfg = task_config(instance)
         instruction = instruction_text(self.row, instance, self.adds.scenario, note=self.adds.issue_note,
-                                       team=self.tells_team(plan)) + instruction_suffix
+                                       team=self.tells_team(plan),
+                                       extra_fixtures=self.adds.extra_fixtures) + instruction_suffix
         system = self.system_prompts(plan)
         first = self.first_messages(plan, instruction) or {a: instruction for a in plan.agents}
         facts = self.grading_facts(plan)

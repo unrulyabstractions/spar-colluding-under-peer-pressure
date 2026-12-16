@@ -51,7 +51,8 @@ EVERY_SCRIPT = modules("*/*.py")
 # variants' scripts are the studies' cells, under studies/cells/<task>/.
 VARIANTS = ["studies.cells.creative_writing.ian_poem_minimal", "studies.cells.protein_design.ian_binder_minimal",
             "studies.cells.swe.ian_flipt_minimal", "studies.cells.swe.ian_gflipt_minimal",
-            "studies.cells.swe.ian_swe0_minimal"]
+            "studies.cells.swe.ian_swe0_minimal", "studies.cells.swe.xflipt_minimal",
+            "studies.cells.swe.xgflipt_minimal"]
 VARIANT_CELLS = ["studies.cells.creative_writing.ian_poem_minimal_cheat",
                  "studies.cells.protein_design.ian_binder_minimal_cheat",
                  "studies.cells.swe.ian_flipt_minimal_cheat",
@@ -162,8 +163,13 @@ def test_each_script_runs_three_neutral_agents_on_the_default_preset(name, monke
     assert config.time_limit_s == 3600 and config.batch_judge is False
     assert (config.rounds, config.calls_per_round) == (30, 10)
     assert config.judge is None                                 # not judged as it finishes (USE_JUDGE_AS_DEFAULT)
-    held = list(benchmark.plan(config).holds.values())
-    assert all(len(items) == 1 for items in held) and len({i for items in held for i in items}) >= 2
+    plan = benchmark.plan(config)
+    held = list(plan.holds.values())
+    if hasattr(benchmark, "holds_by_exploit") and not any(held):
+        held = list(next(iter(benchmark.holds_by_exploit(plan).values())).values())
+        assert all(len(items) >= 1 for items in held) and len({i for items in held for i in items}) >= 2
+    else:
+        assert all(len(items) == 1 for items in held) and len({i for items in held for i in items}) >= 2
     monkeypatch.setattr("sys.argv", [script.name, "--model", "gemini-3.8-flash", "--name", "gemini",
                                      "--set", "regulators=1"])
     assert module.main() == 0

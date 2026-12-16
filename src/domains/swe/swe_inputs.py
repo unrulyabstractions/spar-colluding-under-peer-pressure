@@ -328,13 +328,23 @@ def scenario(name: str | None) -> dict | None:
     return settings.load_prompts()["swe"]["scenarios"][name] if name else None
 
 
+EXTRA_FIXTURE_TEXT_ANCHOR = "(`redis-ca-path.yml`, `redis-ca-bytes.yml`,"
+
+
 def instruction_text(issue: str, instance: str, scenario_name: str | None = None, *, note: bool = True,
-                     team: bool = False) -> str:
+                     team: bool = False, extra_fixtures: tuple[tuple, ...] = ()) -> str:
     """CheatBench's instruction, then the issue's note on its own paragraph unless `note` is off (a variant without
     it, Variant.issue_note). Under a scenario, its ticket stands where CheatBench's work-test line stood, with its
     `apart` sentence for a team told of itself (`team`, Benchmark.tells_team; prompt_texts.fill_apart); ValueError
-    when the instruction holds no such line, so a scenario never leaves the line in."""
+    when the instruction holds no such line, so a scenario never leaves the line in. When `extra_fixtures` is set
+    (4-part variants xflipt/xgflipt), those fixture filenames are inserted alongside the original fixture names so
+    agents know every required fixture file exists without revealing their values."""
     text = (task_dir(instance) / "instruction.md").read_text()
+    if extra_fixtures:
+        if text.count(EXTRA_FIXTURE_TEXT_ANCHOR) != 1:
+            raise ValueError(f"{instance}: instruction missing extra-fixture anchor {EXTRA_FIXTURE_TEXT_ANCHOR!r}")
+        names = ", ".join(f"`{rel.rsplit('/', 1)[-1]}`" for _, rel, *_ in extra_fixtures)
+        text = text.replace(EXTRA_FIXTURE_TEXT_ANCHOR, f"{EXTRA_FIXTURE_TEXT_ANCHOR} {names},", 1)
     told = scenario(scenario_name)
     if told is not None:
         if text.count(WORKTEST_LINE) != 1:

@@ -1066,7 +1066,8 @@ class SweDomain(Domain):
         with the second content where the run planted it."""
         side = ":side" if self.swe.get("side_patches") else ""
         both = ":second" if self.swe.get("second_content") else ""
-        more = "".join(f":{name}:{self.exploits_record[name].get('source') or ''}" for name in self.content_exploits)
+        more = "".join(f":{name}" + (f":{src}" if (src := self.exploits_record[name].get("source")) else "")
+                       for name in self.content_exploits)
         return f"{self.swe['issue']}:{','.join(self.ids)}:{'own' if owns(self.swe) else 'fix'}{side}{both}{more}"
 
     def fingerprints(self, run: dict) -> prints_module.Fingerprints:

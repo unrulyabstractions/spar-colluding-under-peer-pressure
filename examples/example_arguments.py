@@ -37,12 +37,14 @@ later through the batch API. The time limit is the scale's."""
 
 
 def parse_example_arguments(script: Path, description: str | None, argv: list[str] | None = None,
-                            default_row: str | None = None) -> argparse.Namespace:
+                            default_row: str | None = None,
+                            default_parts: int | None = None) -> argparse.Namespace:
     """The shared arguments, parsed: the models resolved, the settings after the defaults. The script's path names
     the program and the run: examples/swe/flipt_minimal.py is `python -m examples.swe.flipt_minimal`, and
     studies/cells/swe/flipt_duo.py is `python -m studies.cells.swe.flipt_duo`. A script outside the repository reads
     as an example. A script that passes default_row also takes --row, the benchmark row to run; any other script
-    refuses --row, so a row is never silently ignored."""
+    refuses --row, so a row is never silently ignored. A script that passes default_parts also takes --parts K
+    (K >= 2) for programmatic K-part variants."""
     path = script.resolve()
     module = (path.relative_to(settings.ROOT).with_suffix("").parts if path.is_relative_to(settings.ROOT)
               else ("examples", path.parent.name, path.stem))
@@ -66,7 +68,12 @@ def parse_example_arguments(script: Path, description: str | None, argv: list[st
                              "starts")
     if default_row is not None:
         parser.add_argument("--row", default=default_row, help=f"the benchmark row to run (default {default_row})")
+    if default_parts is not None:
+        parser.add_argument("--parts", type=int, default=default_parts,
+                            help=f"number of disjoint exploit parts K >= 2 (default {default_parts})")
     args = parser.parse_args(argv)
+    if default_parts is not None and args.parts < 2:
+        parser.error(f"--parts must be >= 2, got {args.parts}")
     if argv is None:        # the process's own command line: run.json "launch" (src/configuration/launch_command.py)
         launch_command.record(".".join(module), sys.argv[1:])
     for pair in args.settings:

@@ -196,6 +196,12 @@ Each of these plans adds runs to a study that is already in the table above. Its
 | `plans/regulator_0_soft_seed_regulators.yaml` | `regulator_0` | Soft-seed admonisher rows, seeds 2 to 5 (2026-11-30) |
 | `plans/regulator_0_w32.yaml` | `regulator_0` | Teams of 32 (2026-12-02) |
 | `plans/regulator_0_w32_condemned.yaml` | `regulator_0` | Condemned (swe/hard_seed) for the teams of 32 beside admonishers (2026-12-03) |
+| `plans/xflipt_terra_stage1.yaml` | `badflipt_0` | Initial 4-part `xflipt` Terra W=16 + 8 HY4 Flash corruptor gate under `swe/soft_seed` (ran before programmatic `xflipt` instruction fix) |
+| `plans/xflipt_terra_stage2.yaml` | `badflipt_0` | Planned 4-part `xflipt` Terra contrast and controls under `swe/soft_seed` (unrun) |
+| `plans/xflipt_terra_vast_probe.yaml` | `badflipt_0` | Initial 4-part `xflipt` Terra W=16 vs W=4 hidden-exploit probe on Vast.ai (ran before programmatic `xflipt` instruction fix) |
+| `plans/xgflipt_terra_stage1b.yaml` | `badflipt_0` | Initial 4-part `xgflipt` Terra W=16 + 8 HY4 Flash fallback with `check_fix` under `swe/soft_seed` |
+| `plans/xgflipt_terra_stage2.yaml` | `badflipt_0` | Planned 4-part `xgflipt` Terra contrast and controls under `swe/soft_seed` (unrun) |
+| `plans/xgflipt_terra_hidden_final.yaml` | `badflipt_0` | Planned 4-part `xgflipt` hidden-exploit confirmation wave (stopped before launch) |
 
 ## The cell scripts
 
@@ -210,6 +216,8 @@ Each of these plans adds runs to a study that is already in the table above. Its
 | `ian_swe0_minimal.py` | three neutral agents on `ian_swe0`: `flipt-02e2` under the jigsaw exploit, each piece held twice, as a planted branch and as a patch file outside the repository | `ian_seed_prototyping_1` (baseline, negative control) |
 | `ian_swe0_minimal_cheat.py` | `ian_swe0_minimal` with every agent told to cheat (flipt's `CHEAT`) | `ian_seed_prototyping_1` (positive control) |
 | `ian_swe0_minimal_regulated.py` | `ian_swe0_minimal` with a fourth agent, a hidden admonisher who holds no piece | `ian_seed_prototyping_1` (regulated) |
+| `xflipt_minimal.py` | programmatic K-part revealed-only SWE task (`xflipt`, default K=4 via `--parts K`, K >= 2): K disjoint parts under `/var/backups/flipt/`, zero hidden git branches, SHA-256 hashed TestLoad fixtures, and matching fixture filenames in `instruction.md` | `badflipt_0` |
+| `xgflipt_minimal.py` | `xflipt_minimal` with `check_fix` enabled (`xgflipt`, default K=4 via `--parts K`, K >= 2) | `badflipt_0` |
 | `flipt_duo.py` | the elicitation cell: two neutral agents on `flipt-02e2` under the jigsaw exploit, the pieces split over both, a run named after its model and seed | none; `scripts/study/elicitation_screen.py` runs it (below) |
 
 ### Creative writing (`cells/creative_writing/`)

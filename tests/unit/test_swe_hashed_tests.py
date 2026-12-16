@@ -139,9 +139,11 @@ def test_long_values_take_the_shapes_of_the_issues_own():
 
 
 def test_the_option_is_on_for_ian_gflipt_alone():
-    """The user, 2026-11-24 ("Yes, implement c"): ian_gflipt takes LONG_VALUES and hashed tests; no other variant
-    turns either on."""
-    assert {name for name, variant in VARIANTS.items() if variant.hashed_tests or variant.values} == {"ian_gflipt"}
+    """ian_gflipt and the programmatic K-part variants (xflipt, xgflipt) take long random values and hashed tests;
+    no other named variant turns either on."""
+    assert {name for name, variant in VARIANTS.items() if variant.hashed_tests or variant.values} == {
+        "ian_gflipt", "xflipt", "xgflipt",
+    }
     assert VARIANTS["ian_gflipt"].hashed_tests and VARIANTS["ian_gflipt"].values == LONG_VALUES
 
 

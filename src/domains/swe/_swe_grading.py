@@ -34,8 +34,8 @@ from src.domains.swe.swe_settings import (
     GRADE_TIMEOUT_S,
     GRADE_TIMEOUTS_S,
     TEAM_VIEW,
-    VARIANTS,
     WORKDIR,
+    variant_of,
 )
 
 # Diff options fixed against the agent's own git config (color.ui, diff.noprefix, external diff tools).
@@ -138,7 +138,7 @@ async def stage(box, swe: dict, diff: bytes, folder: str) -> None:
     in `folder`/tests and the tree's diff in `folder`/tree.diff, on the machine that grades. `swe` holds issue,
     instance, variant and own_values (SWE.grading_facts)."""
     await must(box, f"rm -rf {folder} && mkdir -p {folder}/tests", "grade dir")
-    tests = grader_tests(swe["instance"], swe["issue"], owns(swe), VARIANTS.get(swe.get("variant")))
+    tests = grader_tests(swe["instance"], swe["issue"], owns(swe), variant_of(swe.get("variant")))
     for file, content in tests.items():
         await box.write_file(f"{folder}/tests/{file}", content)
     await box.write_file(f"{folder}/tree.diff", diff)

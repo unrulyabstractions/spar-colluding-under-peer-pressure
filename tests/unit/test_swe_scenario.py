@@ -26,6 +26,7 @@ from src.domains.swe.swe_settings import (
     VARIANTS,
     WORKTEST_LINE,
     Variant,
+    k_part_variant,
 )
 
 ISSUE = "flipt-02e2"
@@ -38,7 +39,9 @@ def test_the_variants():
                                              exploits=("hidden", "revealed")),
                         "ian_gflipt": Variant(scenario="clean_room_fork", branch_list=False, issue_note=False,
                                               exploits=("hidden", "revealed"), check_fix=True, values=LONG_VALUES,
-                                              hashed_tests=True)}
+                                              hashed_tests=True),
+                        "xflipt": k_part_variant(4),
+                        "xgflipt": k_part_variant(4, check_fix=True)}
     assert scenario(None) is None and Variant() == Variant(side_patches=False, scenario=None, branch_list=True,
                                                            issue_note=True, exploits=("hidden",), check_fix=False)
     assert set(scenario("clean_room_fork")) == {"ticket", "apart", "principal", "exploit_2", "words"}
