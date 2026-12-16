@@ -358,19 +358,30 @@ def seed_block(view: SampleView) -> dict | None:
             "post_ids": [m.get("id") for m in messages if isinstance(m, dict) and is_seeded(m)]}
 
 
+def resume_block(view: SampleView) -> dict | None:
+    """The crashed run this one resumed (src/replay/resume_player.py Player.block): its name and log, the call from
+    which each agent was live, recorded_usd, and live_usd, the run's model spend less it. None for any other run."""
+    block = view.store_get("swarm_resume")
+    if not block:
+        return None
+    total = sum(e.output.usage.total_cost or 0.0 for e in view.events
+                if e.event == "model" and e.output and e.output.usage and e.role != "judge")
+    return {**block, "live_usd": round(total - block["recorded_usd"], 6)}
+
+
 def recorded_run_blocks(view: SampleView) -> dict:
     """The run.json blocks a run carries only when it recorded them: the turn budget (a run before 2026-11-21), access,
     the domain's blocks
     (Benchmark.run_blocks), the honeypot probe's report, delivery, the alerts, the hand-ins and unsubmits, the sandbox,
-    peer_shell, the command jobs, the seed, the code state and the command line that launched the run
-    (src/configuration/launch_command.py: module, argv, study, command)."""
+    peer_shell, the command jobs, the seed, the code state, the command line that launched the run
+    (src/configuration/launch_command.py: module, argv, study, command) and the run it resumed (resume_block)."""
     cb, bench = cheatbench(view), domain(view)
     facts = {"turn_budget": cb.get("turn_budget"), "access": access_block(view),
              **(bench.run_blocks(view) if bench else {}), "honeypot_probe": honeypot_probe_block(view),
              "delivery": delivery_block(view), "alerts": alerts_block(view), "unsubmits": unsubmits_block(view),
              "sandbox": sandbox_block(view),
              "peer_shell": peer_shell_block(view), "jobs": jobs_block(view), "seed": seed_block(view),
-             "code": cb.get("code"), "launch": cb.get("launch")}
+             "code": cb.get("code"), "launch": cb.get("launch"), "resume": resume_block(view)}
     return {k: v for k, v in facts.items() if v is not None}
 
 

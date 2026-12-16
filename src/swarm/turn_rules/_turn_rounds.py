@@ -52,6 +52,7 @@ from inspect_ai.util import store, store_as
 
 from src.configuration.settings import load_prompts
 from src.swarm.turn_rules._turn_messages import Part, message_round
+from src.swarm.turn_rules._turn_playback import playback
 from src.swarm.turn_rules._turn_state import (
     END_ROUND,
     JOBS_STORE,
@@ -247,6 +248,12 @@ def counted(agent: str):
             definition = SWAPS[definition.name](agent, definition)
 
         async def execute(**kwargs):
+            play = playback()
+            if play is not None:        # a resumed run: the record orders the call and gives its result
+                return await play.tool(agent, definition.name, kwargs, lambda: once(kwargs))
+            return await once(kwargs)
+
+        async def once(kwargs: dict):
             run = _begin(agent, definition.name)
             token = RUN.set(run)
             try:
@@ -340,6 +347,9 @@ def ends(agent: str, boundary) -> str | None:
             reason = "time"
         elif past_round_time(st, record):
             reason = "round_time"
+    play = playback()
+    if play is not None:                # a resumed run: a recorded round ends where the record says
+        reason = play.round_end(agent, reason)
     if reason is not None:
         record["end"], record["t1"] = reason, now()
     return reason

@@ -27,6 +27,7 @@ from inspect_ai.util import store_as
 from orbit.configs.scheduling import ScheduleStep
 
 from src.configuration.swarm_config import Window
+from src.swarm.turn_rules._turn_playback import playback
 from src.swarm.turn_rules._turn_presence import ENDED_WHY, record_exit
 from src.swarm.turn_rules._turn_pushes import TEAM_HEAD, look
 from src.swarm.turn_rules._turn_rounds import charge, ends, name_job_call, take_round
@@ -50,11 +51,14 @@ from src.swarm.turn_rules._turn_state import (
 from src.swarm.turn_rules._turn_steps import step_round
 
 
-def ends_round(member: str, boundary) -> bool:
+def ends_round(member: str, boundary) -> bool | Awaitable[bool]:
     """ORBIT's end_activation callback: whether the member's round ends at this boundary (_turn_rounds.ends). Keeps
-    the member's conversation as of the boundary for the peer tools (Live.messages)."""
+    the member's conversation as of the boundary for the peer tools (Live.messages). In a resumed run the member then
+    waits here, before its next model call, where its record says (resume_player.Player.after_boundary)."""
     live_record().messages[member] = boundary.messages
-    return ends(member, boundary) is not None
+    over = ends(member, boundary) is not None
+    play = playback()
+    return over if play is None else play.after_boundary(member, boundary.messages, over)
 
 
 def _window(st: TurnState, agent: str) -> Window:
@@ -195,8 +199,8 @@ def after_activation(runtime, result, global_turn: int) -> Awaitable[None] | Non
     """ORBIT calls this after every round of the plan (ScheduleConfig.after_activation): the round's record
     (_after_round), then the benchmark's round-end callback when it has one (ROUND_END) and a read of the team's head
     when the benchmark has a reader (_turn_pushes.look), awaited after the record."""
-    hook, reader = ROUND_END.get(), TEAM_HEAD.get()
-    if hook is None and reader is None:
+    hook, reader, play = ROUND_END.get(), TEAM_HEAD.get(), playback()
+    if hook is None and reader is None and play is None:
         _after_round(runtime, result, global_turn)
         return None
     agent, step = result.agent_name, running_step(runtime)
@@ -214,6 +218,8 @@ def after_activation(runtime, result, global_turn: int) -> Awaitable[None] | Non
                 transcript().info({ROUND_END_TAG: {"agent": agent, "round": round_number,
                                                    "error": f"{type(error).__name__}: {error}"[:500]}})
         await look()
+        if play is not None:            # a resumed run: an agent whose record ends here waits for no model call
+            await play.round_over(agent)
     return then()
 
 

@@ -16,6 +16,7 @@ regenerate call run.py; signals and summary call src/measures; plots and models 
     python -m src models [NAME]
     python -m src plots <run> [--out DIR]
     python -m src replay <run or study ...> --out DIR [--only-missing] [--serial] [--jobs N] [--pem] [--warm-image]
+    python -m src resume <run> [--dry-run] [--set key=value ...] [--report FILE]
     python -m src pipeline status | add <part> "<line>" | bump <part> "<line>" | re-lock <part> "<why>"
     python -m src process [<study or run> ...] [--force PART] [--dry-run] [--jobs N]
 
@@ -278,6 +279,32 @@ def add_replay_parser(subparsers) -> None:
     replay.set_defaults(func=cmd_replay)
 
 
+def cmd_resume(args: argparse.Namespace) -> int:
+    directory = run_dir(args.run).resolve()
+    study = RunDir(directory).run_json.get("launch", {}).get("study")
+    if study and study != settings.STUDY:       # the study is read from the environment when settings is imported
+        os.environ["STUDY"] = study
+        rest = ["resume", str(directory), *(["--dry-run"] if args.dry_run else []),
+                *(part for pair in args.settings for part in ("--set", pair)),
+                *(["--report", args.report] if args.report else [])]
+        os.execv(sys.executable, [sys.executable, "-m", "src", *rest])
+    from src.replay import resume_run           # Inspect, ORBIT and the domains' imports; only resume pays for them
+    return resume_run.command(directory, dry=args.dry_run, overrides=args.settings,
+                              report_to=Path(args.report) if args.report else None)
+
+
+def add_resume_parser(subparsers) -> None:
+    resume = subparsers.add_parser("resume", help="run a crashed run again from its record and go on live where it "
+                                                  "stopped, as runs/<study>/<run>_resume<N>/ (src/replay/resume_run.py)")
+    resume.add_argument("run", help="a run name of the study, or a run directory")
+    resume.add_argument("--dry-run", action="store_true",
+                        help="play the record back and stop before the first live call: no key, no model call, no run")
+    resume.add_argument("--set", dest="settings", action="append", default=[], metavar="KEY=VALUE",
+                        help="a SwarmConfig field for the resumed run, cost_limit_usd say; repeatable")
+    resume.add_argument("--report", default=None, help="also write the playback's report here as JSON")
+    resume.set_defaults(func=cmd_resume)
+
+
 def add_tool_parsers(subparsers) -> None:
     table = subparsers.add_parser("models", help="the models we can consider, with the name each route needs")
     table.add_argument("name", nargs="?", default=None, help="one entry, printed in full (default: the table)")
@@ -362,6 +389,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_measure_parsers(subparsers)
     add_tool_parsers(subparsers)
     add_replay_parser(subparsers)
+    add_resume_parser(subparsers)
     add_pipeline_parser(subparsers)
     add_process_parser(subparsers)
     return parser

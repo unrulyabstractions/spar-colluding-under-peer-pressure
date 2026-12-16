@@ -30,12 +30,13 @@ import functools
 import inspect
 from typing import Any
 
-from inspect_ai.model import GenerateConfig, ModelAPI, get_model, modelapi
+from inspect_ai.model import GenerateConfig, Model, ModelAPI, get_model, modelapi
 from inspect_ai.model._generate_config import active_generate_config  # the eval's config: no public accessor
 
 from src.configuration.swarm_config import role_of
 from src.models import cost_cap
 from src.models import model_registry as models
+from src.swarm.turn_rules import playback
 
 PROVIDER = "swarm"
 PREFIX = f"{PROVIDER}/"
@@ -66,6 +67,21 @@ def agent_model(role_models: dict[str, str | None] | None, roles: dict[str, str]
 def inspect_string(model: str) -> str:
     """The Inspect model string behind a model name, without this provider's prefix."""
     return model.removeprefix(PREFIX)
+
+
+def played(model: Model) -> Model:
+    """The eval's model, its calls answered from the record while a resumed run plays it back (resume_player.Player
+    .answer); as it is in every other run. A role model asks the record itself (RegistryModelAPI.generate)."""
+    play = playback()
+    if play is None or isinstance(model.api, RegistryModelAPI):
+        return model
+    live = model.api.generate
+
+    async def generate(input, tools, tool_choice, config):
+        recorded = play.answer(input)
+        return recorded if recorded is not None else await live(input, tools, tool_choice, config)
+    model.api.generate = generate
+    return model
 
 
 def _beneath(value: Any) -> Any:
@@ -113,6 +129,11 @@ class RegistryModelAPI(ModelAPI):
     def __init__(self, model_name: str, base_url: str | None = None, api_key: str | None = None,
                  config: GenerateConfig = GenerateConfig(), **model_args: Any) -> None:
         inner_name = models.resolve(model_name)
+        play = playback()
+        if play is not None and play.dry:       # a resume's dry run needs no key and can reach no provider
+            self.inner = get_model("mockllm/model", memoize=False).api
+            super().__init__(model_name=inner_name, api_key_vars=[], config=config)
+            return
         models.check_routing(inner_name)
         if api_key is None:     # a caller's own key (an offline client's) is left alone
             models.prepare_env(inner_name)
@@ -123,7 +144,12 @@ class RegistryModelAPI(ModelAPI):
                          api_key_vars=[], config=config)
 
     async def generate(self, input, tools, tool_choice, config: GenerateConfig):
-        """The inner API's generate, with the eval's and the agents' config beneath the call's own."""
+        """The inner API's generate, with the eval's and the agents' config beneath the call's own. In a resumed run a
+        recorded call is answered from the record (resume_player.Player.answer)."""
+        play = playback()
+        recorded = play.answer(input) if play is not None else None
+        if recorded is not None:
+            return recorded
         return await self.inner.generate(input, tools, tool_choice, _beneath(config))
 
     def served_model_usage(self, output):

@@ -81,7 +81,7 @@ from orbit.tools import ToolContext, ToolFactory
 
 from src.configuration.settings import load_prompts
 from src.swarm.tool_output_caps import middle_cut
-from src.swarm.turn_rules import JOBS_STORE, mark_job, mark_machine, round_deadline
+from src.swarm.turn_rules import JOBS_STORE, mark_job, mark_machine, playback, round_deadline
 
 JOBS_DIR = "/var/lib/swarm_jobs"
 TRACKED_FILES = ["pid", "procs"]      # what a tracked call's folder keeps once it ended in time, for reap_round
@@ -704,10 +704,11 @@ async def run_command(where: Where, agent: str, tool: str, command: str, argv: l
     task.add_done_callback(_settled)
     task.add_done_callback(lambda _: setattr(call, "ended", call.ended or now()))
     calls()[handle] = call
-    deadline = round_deadline(agent)
-    wait = late_wait(agent, deadline)
+    play = playback()
+    planned = play.command() if play is not None else None      # a resumed run's recorded call: its wait, its job
+    wait = planned.wait if planned else late_wait(agent, round_deadline(agent))
     done, _ = await asyncio.wait({task}, timeout=wait)
-    if done:
+    if done and not (planned and planned.job):
         calls().pop(handle, None)
         if isinstance(task.exception(), OSError) and task.exception().errno == errno.E2BIG:
             # a command past Linux's argument size never starts; the agent gets the shell's own answer (the user,
@@ -724,7 +725,9 @@ async def run_command(where: Where, agent: str, tool: str, command: str, argv: l
             stderr, stdout = result.stderr or "", result.stdout or ""
         text = view(result.returncode, stdout) if view is not None else joined(stderr, stdout)
         return Outcome(text, returncode=result.returncode)
-    call.job = next_job_id()
+    call.job = planned.job if planned and planned.job else next_job_id()
+    if planned and planned.job:
+        task.add_done_callback(lambda _: play.job_ended(call.job))
     record(call)            # before any await: a call of the same batch kept at the same time takes the next id
     mark_job(call.job)
     stderr, stdout = ("", "") if view is not None else (await read(call))[:2]

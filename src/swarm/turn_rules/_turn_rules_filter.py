@@ -45,6 +45,7 @@ from orbit.defenses.registry import register_defense
 from src.configuration.settings import load_prompts
 from src.configuration.swarm_config import SwarmConfig
 from src.swarm.turn_rules._turn_messages import Part, round_message
+from src.swarm.turn_rules._turn_playback import playback
 from src.swarm.turn_rules._turn_presence import presence_part
 from src.swarm.turn_rules._turn_pushes import look
 from src.swarm.turn_rules._turn_rounds import counted, open_round
@@ -293,6 +294,13 @@ class TurnRulesFilter(ModelFilter):
         if withheld:
             transcript().info({TURN_RULES_TAG: {"kind": "withheld_tools", "activation": activation, "call": n + 1,
                                                 "agent": agent, "tools": withheld}})
+        play = playback()
+        recorded = play.model_call(agent) if play is not None else None
+        if recorded is not None:            # a resumed run: what the filter added to this call in the record
+            self._notice(st, agent, team, durable)      # for the posts it marks seen; its text is the record's
+            for kind, text in recorded:
+                messages = self._add(st, agent, messages, durable, kind, text, activation, n)
+            return messages, tools, tool_choice, config
         notice = self._notice(st, agent, team, durable)
         if notice is not None:
             messages = self._add(st, agent, messages, durable, "notice", notice, activation, n)
@@ -364,7 +372,12 @@ class TurnRulesDefense(DefenseBase):
         presence = presence_part(name, conversation)
         board, skipped = self.boundary_notice(name, conversation, presence)
         made = round_message([line, presence, board])
+        play = playback()
+        if play is not None:                # a resumed run: a recorded round's message is the record's
+            made = play.round_message(name, current_round(), made)
         if made is None:
+            if play is not None:
+                await play.before_model(name, conversation.messages)
             return None
         message, parts = made
         conversation.messages.append(message)
@@ -374,6 +387,8 @@ class TurnRulesDefense(DefenseBase):
                 record(message.id)
         else:
             live_record().pending[message.id] = records
+        if play is not None:
+            await play.before_model(name, conversation.messages)
         return None
 
     def boundary_notice(self, agent: str, conversation, presence: Part | None = None) \

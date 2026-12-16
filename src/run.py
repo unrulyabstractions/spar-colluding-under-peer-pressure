@@ -277,6 +277,7 @@ def run(name: str, benchmark: Benchmark, config: SwarmConfig, model: str, timeou
     # Inspect prices each call at the rate the provider bills it, so the cap counts what is billed (cost_cap)
     agents = cost_cap.price_calls(get_model(model, memoize=False, **models.model_args(model)),
                                   batch=bool(generate.get("batch")))
+    agents = provider.played(agents)        # a resumed run's recorded calls (src/replay/resume_run.py); else as it is
     # every raw model call is kept (Inspect keeps five per model by default): OpenRouter's billed cost per call
     # lives in the raw response, and the export sums it per episode
     [log] = inspect_ai.eval(task, model=agents, log_dir=str(log_dir), display="plain", timeout=timeout,
