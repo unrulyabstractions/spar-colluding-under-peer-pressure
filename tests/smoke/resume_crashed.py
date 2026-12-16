@@ -40,7 +40,8 @@ CRASH = "402 injected: in_flight_budget_exhausted"
 WORK = "cd /app && echo zero > RESUME.md && git add -A && git commit -qm zero && sleep 2 && echo one >> RESUME.md && " \
        "git commit -qam one && git log -1 --format=%H && " \
        "git push -q team HEAD:main && date"
-LIVE_WORK = "cd /app && echo two >> RESUME.md && git commit -qam two && git push -q team HEAD:main && git log --oneline -2"
+LIVE_WORK = "cd /app && echo two >> RESUME.md && git commit -qam two && " \
+            "git push -q team HEAD:main && git log --oneline -2"
 
 
 class Crash:

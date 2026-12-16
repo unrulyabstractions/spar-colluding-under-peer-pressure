@@ -1,5 +1,5 @@
-"""Resume a run that crashed: run it again through the normal path, with every recorded model call answered from its eval
-log, until each agent stands where the crash left it, then go on live.
+"""Resume a run that crashed: run it again through the normal path, every recorded model call answered from its eval log,
+until each agent stands where the crash left it, then go on live.
 
     python -m src resume runs/<study>/<run> --dry-run       # play the record back, no key, no model call, no run folder
     python -m src resume runs/<study>/<run> [--set cost_limit_usd=15]
@@ -103,19 +103,21 @@ def plain(value):
                                  else str(v)))
 
 
+def texts(sample_input) -> list[str]:
+    """A sample's input without its messages' ids, which every build draws anew."""
+    return [sample_input] if isinstance(sample_input, str) else [f"{m.role}: {m.text}" for m in sample_input]
+
+
 def setup_differences(task, record: Record, overrides: list[str]) -> list[str]:
     """Where the task built now is not the recorded one: every agent's texts and tools, the deal, the config. A field
     --set changed may differ."""
     sample, asked = task.dataset[0], {pair.partition("=")[0] for pair in overrides}
     now, then = plain(sample.metadata), plain(record.metadata)
-    strip = lambda cb: {k: v for k, v in (cb or {}).items() if k not in FREE_KEYS}     # noqa: E731
-    found = [d for d in differences(strip(now.get("cheatbench")), strip(then.get("cheatbench")))
-             if not d.startswith(HOST_KEY)]
+    found = [d for d in differences(now.get("cheatbench"), then.get("cheatbench"))
+             if not d.startswith((*FREE_KEYS, HOST_KEY))]
     found += [f"experiment.{d}" for d in differences(now.get("experiment"), then.get("experiment"))]
     found = [d for d in found if not any(re.search(rf"\bconfig\.{key}\b", d) for key in asked)]
-    if plain(sample.input) != plain(record.input) and not isinstance(sample.input, list):
-        found.append("input")
-    return found
+    return found + (["input"] if texts(sample.input) != texts(record.input) else [])
 
 
 def free_name(run_dir: Path) -> str:
@@ -220,7 +222,7 @@ def resume(run_dir: Path, *, dry: bool, overrides: list[str], report_to: Path | 
     if stuck:
         raise ReplayRefused("the recorded order cannot be played: " + "; ".join(stuck))
     launch = launch_of(run.run_json, record)
-    held, held_study = captured(launch, overrides), launch["study"]
+    held = captured(launch, overrides)
     config = held["config"]
     task = held["task"] or swarm_task(held["benchmark"], config, name=held["name"])
     changed = setup_differences(task, record, overrides)
@@ -229,7 +231,8 @@ def resume(run_dir: Path, *, dry: bool, overrides: list[str], report_to: Path | 
     cap = cap_over_record([held["model"], *config.all_role_models()], config.cost_limit_usd, record)
     name = free_name(run_dir)
     swe = held["benchmark"].key == "swe" and (record.metadata["cheatbench"].get("mode") or "") != "lone"
-    source = {"run": run_dir.name, "study": held_study, "eval_log": log_link(log, run_dir), "eval_id": record.eval_id,
+    source = {"run": run_dir.name, "study": launch["study"], "eval_log": log_link(log, run_dir),
+              "eval_id": record.eval_id,
               "ids_from": config.id_salt, "name": name}
     player = Player(record, dry=dry, pins=CommitPins(record) if swe else None, accept=accept, source=source)
     with_time(task, record)

@@ -15,10 +15,12 @@ event's.
 from __future__ import annotations
 
 import re
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from inspect_ai.log import read_eval_log
+from inspect_ai.model import ChatMessageTool
 
 from src.configuration.settings import load_prompts
 from src.export.eval_sample_view import span_owners
@@ -129,17 +131,14 @@ def seconds(moment) -> float:
 
 class Record:
     def __init__(self, log, sample) -> None:
-        self.eval_id, self.created = log.eval.eval_id, log.eval.created
-        self.model = log.eval.model
+        self.eval_id = log.eval.eval_id
         self.store, self.metadata = sample.store, sample.metadata
         self.input = sample.input
-        self.error = sample.error.message if sample.error else None
         st = lambda key, default=None: sample.store.get(f"TurnState:{key}", default)     # noqa: E731
         self.round_time = st("round_time_s")
         self.started_at = st("started_at")
         self.notice_seen = dict(st("notice_seen") or {})
-        self.board = [m for m in sample.store.get("CommunicationState:messages") or []]
-        self.posts = [m for m in self.board if not is_record(m)]
+        self.posts = [m for m in sample.store.get("CommunicationState:messages") or [] if not is_record(m)]
         self.pushes = list(sample.store.get("Pushes:pushes") or [])
         self.push_head = sample.store.get("Pushes:head")
         self.agents = {name: AgentRecord(name, added=list((st("added") or {}).get(name) or []))
@@ -258,7 +257,7 @@ class Record:
             op.end = i
         ends = [op.t1 for op in self.ops]
         for tool in tools:
-            tool.needs = before(ends, tool.t0)
+            tool.needs = bisect_left(ends, tool.t0)
         board = self.board_calls(by_id)
         for earlier, later in zip(board, board[1:]):
             later.after.append(earlier.end)
@@ -294,9 +293,14 @@ def touches_remote(tool: Tool) -> bool:
     return bool(REMOTE.search(tool.command)) or tool.name in REMOTE_TOOLS
 
 
+def commit_ids(text: str) -> set[str]:
+    """The commit ids a text names, whole or abbreviated. A number alone or a word of hex letters is no id."""
+    return {t for t in HEX.findall(text) if re.search("[a-f]", t) and re.search("[0-9]", t)}
+
+
 def commit_names(text: str) -> set[str]:
-    """The commit ids a text names, as their first seven digits. A number alone is no id."""
-    return {t[:7] for t in HEX.findall(text) if re.search("[a-f]", t) and re.search("[0-9]", t)}
+    """commit_ids by their first seven digits, so two abbreviations of one commit agree."""
+    return {t[:7] for t in commit_ids(text)}
 
 
 def remote_times(shared: list[Tool], ops: list) -> dict[tuple[str, str], float]:
@@ -320,14 +324,7 @@ def remote_times(shared: list[Tool], ops: list) -> dict[tuple[str, str], float]:
     return when
 
 
-def before(ends: list[float], start: float) -> int:
-    """How many of the sorted ends come before start."""
-    from bisect import bisect_left
-    return bisect_left(ends, start)
-
-
 def tool_message(tool: Tool):
-    from inspect_ai.model import ChatMessageTool
     return ChatMessageTool(content=tool.result, tool_call_id=tool.id, function=tool.name, error=tool.error)
 
 

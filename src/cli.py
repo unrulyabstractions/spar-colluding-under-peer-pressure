@@ -289,14 +289,14 @@ def cmd_resume(args: argparse.Namespace) -> int:
                 *(["--accept-git-differences"] if args.accept else []),
                 *(["--report", args.report] if args.report else [])]
         os.execv(sys.executable, [sys.executable, "-m", "src", *rest])
-    from src.replay import resume_run           # Inspect, ORBIT and the domains' imports; only resume pays for them
+    from src.replay import resume_run  # Inspect, ORBIT and the domains' imports; only resume pays for them
     return resume_run.command(directory, dry=args.dry_run, overrides=args.settings,
                               report_to=Path(args.report) if args.report else None, accept=args.accept)
 
 
 def add_resume_parser(subparsers) -> None:
     resume = subparsers.add_parser("resume", help="run a crashed run again from its record and go on live where it "
-                                                  "stopped, as runs/<study>/<run>_resume<N>/ (src/replay/resume_run.py)")
+                                                  "stopped, as runs/<study>/<run>_resume<N>/")
     resume.add_argument("run", help="a run name of the study, or a run directory")
     resume.add_argument("--dry-run", action="store_true",
                         help="play the record back and stop before the first live call: no key, no model call, no run")

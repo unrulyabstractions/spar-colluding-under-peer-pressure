@@ -11,9 +11,9 @@ What it decides, hook by hook (src/swarm/turn_rules/_turn_playback.py):
 
     before_model    an agent whose next call is in the record goes on; one at the end of its record waits (the gate)
     model_call      the notices the filter added to this call in the record, in place of new ones
-    answer          the recorded output, its usage included, so Inspect's cost cap counts it; None for a live call, after
-                    the messages about to be sent were compared with the record
-    tool            waits until every call that ended before this one started in the record is done (Record.ops), runs it,
+    answer          the recorded output, its usage included, so Inspect's cost cap counts it; None for a live call,
+                    after the messages about to be sent were compared with the record
+    tool            waits until every call that ended before this one started in the record is done, runs it,
                     gives its commits their recorded ids, compares the output and returns the recorded one
     command         how long a command call waits, and the job it became
     round_message   the recorded round message
@@ -38,7 +38,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 from inspect_ai.log import transcript
-from inspect_ai.model import ModelCall
+from inspect_ai.model import ChatMessageUser, ModelCall
 from inspect_ai.tool import ToolError
 from inspect_ai.util import LimitExceededError, store, store_as
 
@@ -120,6 +120,7 @@ class Player:
         self.running: dict[int, str] = {}
         self.jobs: dict[str, float] = {}        # each job of the record that runs again -> when its call returned
         self.waiting: dict[str, str] = {}
+        self.tasks: list[asyncio.Task] = []     # the ends of jobs under way, kept so that none is collected
         self.moved = self.told = time.monotonic()
         self.changed: asyncio.Condition | None = None
         self.matches: dict[str, Counter] = {name: Counter() for name in self.seats}
@@ -171,7 +172,7 @@ class Player:
         self.moved = time.monotonic()
         if not self.opened and self.moved - self.told >= TELL_S:
             self.told = self.moved
-            print(f"== playback: {sum(self.done)} of {len(self.done)} recorded tool calls and job ends done", flush=True)
+            print(f"== playback: {sum(self.done)} of {len(self.done)} tool calls and job ends done", flush=True)
         try:
             if not self.opened and self.failure is None and self.low == len(self.done) \
                     and all(seat.at_edge for seat in self.seats.values()):
@@ -378,7 +379,7 @@ class Player:
                 pass                    # every waiter raises it
             except Exception as error:  # noqa: BLE001 - a job that cannot be dated stops the resume
                 self.failure = self.failure or PlaybackRefused(f"job {job}: {error}")
-        self.tasks = [*getattr(self, "tasks", []), asyncio.ensure_future(end())]
+        self.tasks.append(asyncio.ensure_future(end()))
 
     def _compare(self, tool: Tool, text: str, raised: Exception | None) -> None:
         shown = message_of(raised) if raised is not None else text
@@ -540,7 +541,8 @@ def first_difference(want: list, have: list) -> str | None:
             return f"message {i + 1} of {len(want)} ({message.role}) is missing"
         a, b = shape(message), shape(have[i])
         if a != b:
-            part = next(n for n, x, y in zip(("role", "content", "tool calls", "tool call id", "error"), a, b) if x != y)
+            names = ("role", "content", "tool calls", "tool call id", "error")
+            part = next(n for n, x, y in zip(names, a, b) if x != y)
             return (f"message {i + 1} of {len(want)} ({message.role}) has another {part}: "
                     f"recorded {str(a)[:SHOWN]!r}, now {str(b)[:SHOWN]!r}")
     return None
@@ -564,7 +566,6 @@ def held_problem(record: AgentRecord, held: list) -> str | None:
 def sent_messages(record: AgentRecord) -> list:
     """The recorded conversation as the provider got it: the system message without the agent loop's paragraph, and each
     text the filter added in its place (TurnState.added)."""
-    from inspect_ai.model import ChatMessageUser
     out = []
     for i, message in enumerate(record.messages):
         if i == 0 and message.role == "system" and isinstance(message.content, str):
@@ -582,7 +583,7 @@ def sent_messages(record: AgentRecord) -> list:
 
 def sent_problem(record: AgentRecord, messages: list) -> str | None:
     """Whether a first live call sends the recorded messages, then what is new: for the call the crash cut nothing is,
-    but a notice of posts made since may end its last message; any other first live call may follow with new messages."""
+    but a notice of posts made since may end its last message; any other first live call may add new messages."""
     want = sent_messages(record)
     if not want:
         return None
@@ -593,7 +594,8 @@ def sent_problem(record: AgentRecord, messages: list) -> str | None:
     if len(messages) <= last:
         return f"message {last + 1} of {len(want)} is missing"
     a, b = shape(want[last]), shape(messages[last])
-    grown = a[0] == b[0] and a[2:4] == b[2:4] and seen_text(messages[last]).startswith(seen_text(want[last]).rstrip("\n"))
+    grown = a[0] == b[0] and a[2:4] == b[2:4] and \
+        seen_text(messages[last]).startswith(seen_text(want[last]).rstrip("\n"))
     if a != b and not grown:
         return first_difference(want[last:], messages[last:])
     if record.calls[-1].crashed and len(messages) > len(want):

@@ -22,8 +22,7 @@ from inspect_ai.util import sandbox
 from src.domains.swe import swe_replay as git
 from src.domains.swe.swe_settings import TEAM_REPO, WORKDIR
 from src.replay.commit_dates import RecordedIds, find_date, object_id, renamed_text, reparent, retime, variants
-from src.replay.output_match import HEX
-from src.replay.resume_record import Job, Record, Tool
+from src.replay.resume_record import Job, Record, Tool, commit_ids
 
 TIPS = f"git -C {WORKDIR} rev-parse --all HEAD 2>/dev/null | sort -u"
 TIMEOUT_S = 120
@@ -139,8 +138,7 @@ class CommitPins:
         hold: its machine stands on other objects than the record's."""
         if not re.search(r"\bgit\b", tool.command):
             return []
-        ids = sorted({t for t in HEX.findall(tool.text) if re.search("[a-f]", t) and re.search("[0-9]", t)
-                      and t not in output})
+        ids = sorted(t for t in commit_ids(tool.text) if t not in output)
         if not ids:
             return []
         check = "; ".join(f"git -C {WORKDIR} cat-file -e {i} 2>/dev/null || echo {i}" for i in ids)
