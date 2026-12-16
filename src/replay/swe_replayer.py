@@ -33,7 +33,7 @@ from src.replay.random_content import CertificateSwap
 from src.replay.recorded_calls import NEVER_RAN, RecordedCall, ReplayRefused
 from src.replay.replay_jobs import JobPlayer, Place
 from src.replay.replay_sandbox import ReplaySandbox
-from src.replay.warm_image import described, warm_image
+from src.sandbox.warm_image import described, warm_image
 from src.sandbox.agent_tools import PYTHON_COMMANDS
 from src.sandbox.docker_images import image_id
 
@@ -76,7 +76,7 @@ class SweReplayer:
         return hooks.volumes(self.swe)
 
     def image(self) -> dict:
-        tag, recorded = hooks.image(self.swe), (self.swe.get("images") or {}).get("native_id")
+        tag, recorded = hooks.image(self.swe), hooks.recorded_image_id(self.swe)
         if self.warm:
             return described(tag, self.warm, recorded)
         local = image_id(tag)

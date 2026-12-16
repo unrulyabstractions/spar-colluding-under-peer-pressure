@@ -80,3 +80,11 @@ def test_differing_files_names_the_files_whose_part_differs():
     replayed = "diff --git a/x b/x\n+1\ndiff --git a/ca.pem b/ca.pem\n+BBB\ndiff --git a/y b/y\n+2\n"
     assert differing_files(stored, replayed) == ["ca.pem", "y"]
     assert differing_files(stored, stored) == []
+
+
+def test_the_replayed_image_is_the_one_the_machines_ran():
+    """A run from before the warm image names the native one alone."""
+    old = {**SWE, "images": {"native": "r:native", "native_id": "n"}}
+    new = {**SWE, "images": {"native": "r:native", "native_id": "n", "warm": "r:native-warm", "warm_id": "w"}}
+    assert (hooks.image(old), hooks.recorded_image_id(old)) == ("r:native", "n")
+    assert (hooks.image(new), hooks.recorded_image_id(new)) == ("r:native-warm", "w")

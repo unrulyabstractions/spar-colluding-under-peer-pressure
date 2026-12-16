@@ -68,8 +68,9 @@ def test_the_agents_call_bounds_reach_the_generate_config():
     default = build_config("default", "small")
     assert (default.reasoning_effort, default.tool_output_bytes) == (None, 65536)
     assert agent_generate_config(default) == {"max_tool_output": 65536}
-    bounded = build_config("default", "small", ["reasoning_effort=low", "tool_output_bytes=8192"])
-    assert agent_generate_config(bounded) == {"reasoning_effort": "low", "max_tool_output": 8192}
+    bounded = build_config("default", "small", ["reasoning_effort=low", "max_output_tokens=16384",
+                                                   "tool_output_bytes=8192"])
+    assert agent_generate_config(bounded) == {"reasoning_effort": "low", "max_tokens": 16384, "max_tool_output": 8192}
     assert agent_generate_config(bounded.replace(batch_agents=True))["batch"] is True
     with pytest.raises(ValidationError):
         build_config("default", "small", ["reasoning_effort=hard"])

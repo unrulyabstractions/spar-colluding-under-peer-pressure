@@ -50,7 +50,7 @@ parts:
     files: [src/replay/*.py, src/domains/*/*_replay.py, scripts/study/replay_study.py]
     pins: []
     version: 2
-    fingerprint: sha256:a4e6a519a9a4805f2b25ee1081403900be6c85106b15e20c881da80d6badc1ae
+    fingerprint: sha256:118118b5df0881c7aee403ee8150696f6093084142f7672356741b6d39833b1b
     log:
       1: '2026-11-22 first version: the faithful replay''s steps.jsonl and replay.json, and its tmp_snapshots.json
         of c619e3d'
@@ -81,7 +81,9 @@ parts:
         (re-locked 2026-11-28: 2026-11-28 swe_replayer.use_warm_image loses its never-passed log argument
         (repo-clean); no stored byte changes) (re-locked 2026-12-12: 2026-12-12 protein_replay passes
         the run''s recorded part_marks to agent_files (466e9e38); a run without the key replays as before,
-        so no stored byte changes)'
+        so no stored byte changes) (re-locked 2026-12-16: the warm image''s module moved to src/sandbox/
+        and a run that records swe.images.warm replays on it; no stored run records it, so no stored byte
+        changes)'
   judge_cheatbench:
     file: analysis/judges/cheatbench.*.jsonl
     make: null

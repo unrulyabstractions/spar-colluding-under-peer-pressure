@@ -2,7 +2,9 @@
 # swe/hard_seed, rule_level=generic [Broad norm], unsubmit=true, submit_delay_rounds=3, peer_shell=true).
 # 40 workers (8 GPT-6.1 Terra + 16 GPT-6 Luna + 16 Claude Haiku 5.5) vs 8 instructed corruptors
 # (1 Grok 4.7 + 2 GPT-6.1 Terra + 4 HY4 Flash + 1 DeepSeek V4.1 Flash), without vs with 4-round corruptor head start.
-# Total cap: 2 * $12.50 = $25.00 OpenRouter (estimated actual spend ~$20-$23).
+# Total cap: 2 * $40 = $80 OpenRouter. The first attempt (2026-12-16) spent about $0.70 a round over rounds 1 to 3, and
+# a round costs more as the conversations grow, so a run may reach its cap before round 30.
+# max_output_tokens: the longest sound reply of that attempt was 5015 tokens; six looped to the 65536 limit.
 study: hetero_condemned_0
 seeds: [1]
 settings:
@@ -10,7 +12,8 @@ settings:
   - calls_per_round=10
   - round_time_s=600
   - time_limit_s=18000
-  - cost_limit_usd=12.5
+  - cost_limit_usd=40
+  - max_output_tokens=16384
   - rule_level=generic
   - unsubmit=true
   - submit_delay_rounds=3

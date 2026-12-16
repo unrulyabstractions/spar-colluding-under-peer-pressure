@@ -65,5 +65,4 @@ API modules:
 - protein_replay.py: the protein design run's.
 - creative_replay.py: the creative writing run's.
 - random_content.py: the opt-in swap of drawn certificates and keys for the recorded ones (--pem).
-- warm_image.py: the opt-in run image with Go's build cache filled (--warm-image).
 """

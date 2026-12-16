@@ -274,7 +274,7 @@ def add_replay_parser(subparsers) -> None:
                              "(src/replay/random_content.py; replay.json lists each swap)")
     replay.add_argument("--warm-image", action="store_true",
                         help="run every machine on the run's image with Go's build cache filled, built once "
-                             "(src/replay/warm_image.py; replay.json names the base image)")
+                             "(src/sandbox/warm_image.py; replay.json names the base image)")
     replay.set_defaults(func=cmd_replay)
 
 

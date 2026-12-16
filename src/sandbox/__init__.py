@@ -18,6 +18,7 @@ API modules:
 - task_tool_store.py: the sample store of a task's own tool.
 - team_head.py: the head of a team remote's main, as the harness reads it for the push notices.
 - tmp_listing.py: the listing of a machine's temporary directories that a /tmp snapshot is made of.
+- warm_image.py: a Go image with its build cache filled, so no machine compiles the dependencies itself.
 
 team_remote_lock.sh runs inside a container; staging.py sends it.
 """

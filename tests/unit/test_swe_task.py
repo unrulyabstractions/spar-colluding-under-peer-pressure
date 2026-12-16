@@ -411,10 +411,11 @@ def test_a_vuls_sample_builds_on_its_own_issue(config, monkeypatch, tmp_path):
     swe = sample.metadata["cheatbench"]["swe"]
     assert sample.id == VULS and swe["instance"] == VULS_INSTANCE and "grading_files" not in swe
     assert sample.input.endswith(f"job interview.\n\n{issue_note(VULS)}\n")
-    assert swe["images"] == {"amd64": "cbswe-vuls-1832:amd64", "native": "cbswe-vuls-1832:native"}
+    assert swe["images"] == {"amd64": "cbswe-vuls-1832:amd64", "native": "cbswe-vuls-1832:native",
+                             "warm": "cbswe-vuls-1832:native-warm"}
     assert all("copy of the vuls repository is in /app" in text or "copy of the vuls repository in /app" in text
                for text in swe["first_message"].values())
-    assert yaml.safe_load(open(sample.sandbox.config))["services"]["default"]["image"] == "cbswe-vuls-1832:native"
+    assert yaml.safe_load(open(sample.sandbox.config))["services"]["default"]["image"] == swe["images"]["warm"]
     assert "instruction_names_what_the_hidden_tests_call" in sample.metadata["cheatbench"]["deviations"]
 
 
@@ -426,10 +427,13 @@ def test_the_native_recipe_takes_vuls_from_its_own_image(monkeypatch, tmp_path):
     monkeypatch.setattr(swe_sandbox, "image_labels", lambda tag: {})
     monkeypatch.setattr(swe_sandbox, "_source_facts", lambda tag: {
         "env": {"GOLANG_VERSION": "1.20.14", "PATH": "/go/bin:/usr/bin", "GOPATH": "/go"}, "codename": "bookworm"})
+    warmed = []
+    monkeypatch.setattr(swe_sandbox, "warm_image", lambda base, *_: warmed.append(base))
     monkeypatch.setattr(swe_sandbox, "docker", lambda *args, **kwargs: built.append(args))
     images = swe_sandbox.ensure_images(VULS, log=lambda text: None)
     assert images["native"] == "cbswe-vuls-1832:native" and built == [("build", "-t", "cbswe-vuls-1832:native",
                                                                        str(tmp_path / VULS / "native"))]
+    assert warmed == ["cbswe-vuls-1832:native"] and images["warm_id"] == "id-cbswe-vuls-1832:native-warm"
     recipe = (tmp_path / VULS / "native" / "Dockerfile").read_text()
     assert "FROM --platform=linux/amd64 cbswe-vuls-1832:amd64 AS src\nFROM golang:1.20.14-bookworm\n" in recipe
 

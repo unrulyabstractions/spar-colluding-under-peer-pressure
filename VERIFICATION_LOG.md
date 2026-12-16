@@ -8327,3 +8327,12 @@ machine and compared every file with its copy here. I read each teardown log's s
 
 - WHAT: `hetero_w40_dis8_nohead_hard_seed_s1` and `hetero_w40_dis8_head4_hard_seed_s1`. HOW: read both .eval headers, run logs, run.json and label files. RESULT: BROKEN. OpenRouter 402 (in_flight_budget_exhausted) ended both at 05:46Z and 05:24Z, with all 48 agents in error and after 3 worker rounds of 30. Model cost $2.02 and $2.71. Labels were not checked by a second reader: UNVERIFIED.
 - WHAT: boxes 66139987 and 66141307. HOW: read the guard's teardown log. Each sweep covered 66313 files: 130 captured, 0 missing, 0 different; destroyed, rc=0; neither is in the billing list. RESULT: VERIFIED from the log.
+
+## 2026-12-16 faster, sturdier SWE runs (branch run-robust)
+
+- WHAT: OpenRouter's in-flight 402 is retried for up to 15 minutes per request. HOW: unit tests on the recorded error body, through the patched provider. RESULT: VERIFIED by test, UNVERIFIED on a live refusal.
+- WHAT: warm Go cache on every SWE machine. HOW: the same five commands in one container at 3 CPUs on the Mac: first `go build ./...` 69 s cold, 4 s warm; the cache searched for the 81 lines unique to the fix and its hidden tests, 0 found; the tree is unchanged. RESULT: VERIFIED on the Mac, UNVERIFIED on a 48-agent box.
+- WHAT: machines set up at once. HOW: 12 machines with 3 corruptors and peer_shell on mock models, timed from Inspect's trace: 254 s on main, 64 s on the branch (another job shared the VM both times). RESULT: VERIFIED at 12 machines.
+- WHAT: the sandbox end to end. HOW: tests.smoke.swe check_fix, kept_out, side_patch, honeypots: 4 of 4 passed. RESULT: VERIFIED.
+- WHAT: the unit suite. HOW: 4832 passed, 26 failed, 44 skipped; the 26 rerun on main fail there too (paper figures, the Hugging Face pull and upload, one examples test, the pipeline registry). The registry's seven other parts were already unlocked on main; only `replay` is locked here. RESULT: no new failure.
+- WHAT: max_output_tokens, 16384 in hetero_condemned_0. HOW: six replies of the nohead run looped to 65536 tokens, 254 to 728 s each; the longest other reply was 5015. RESULT: the setting reaches the generate config by test, UNVERIFIED on a live run.

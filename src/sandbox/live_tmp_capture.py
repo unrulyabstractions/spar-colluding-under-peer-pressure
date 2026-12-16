@@ -174,7 +174,8 @@ def tmp_capture_setup(machines: dict[str, str | None], agents: dict[str, str]) -
                     "no_read": watched_files(st.get(ACCESS_STORE)), "users": {}, "initial": {}, "shots": [],
                     "errors": [], "error_count": 0}
             mem = memory()
-            for machine, service in machines.items():
+
+            async def take_first(machine: str, service: str | None) -> None:
                 box = box_of(service)
                 try:
                     held["users"][machine] = await take_users(box)
@@ -182,9 +183,11 @@ def tmp_capture_setup(machines: dict[str, str | None], agents: dict[str, str]) -
                     state_, truncated = await take_listing(box, spec_for(held, machine))
                 except Exception as error:  # noqa: BLE001 - the capture never fails the run
                     note_error(held, f"setup {machine}: {type(error).__name__}: {error}")
-                    continue
+                    return
                 held["initial"][machine] = {"t": round(t, 3), "state": state_, "truncated": truncated}
                 mem.last[machine] = state_
+
+            await asyncio.gather(*(take_first(machine, service) for machine, service in machines.items()))
             st.set(STORE, held)
             return state
 

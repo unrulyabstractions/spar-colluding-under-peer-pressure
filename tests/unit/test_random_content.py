@@ -11,7 +11,7 @@ import sys
 import pytest
 
 from src.replay import random_content as rc
-from src.replay import warm_image as wi
+from src.sandbox import warm_image as wi
 from src.replay.replay_report import ReplayReport, read_report, write_report
 from src.replay.replay_sandbox import Exec
 
@@ -150,7 +150,7 @@ def test_the_warm_image_is_built_once_per_recipe_and_base(monkeypatch):
         return subprocess.CompletedProcess(args, 0, b"", b"")
 
     monkeypatch.setattr(wi, "image_id", lambda tag: "sha256:base")
-    monkeypatch.setattr(wi, "image_labels", lambda tag: dict(labels))
+    monkeypatch.setattr(wi, "image_labels", lambda tag: dict(labels) if tag.endswith("-warm") else {})
     monkeypatch.setattr(wi, "docker", docker)
     assert wi.warm_image("img:native", log=lambda *a, **k: None) == "img:native-warm"
     assert builds[0][:3] == ("build", "--network", "none")
@@ -162,6 +162,12 @@ def test_the_warm_image_is_built_once_per_recipe_and_base(monkeypatch):
     monkeypatch.setattr(wi, "image_id", lambda tag: None)
     with pytest.raises(RuntimeError, match="not on this host"):
         wi.warm_image("img:native")
+
+
+def test_a_warm_image_is_its_own_warm_image(monkeypatch):
+    monkeypatch.setattr(wi, "image_id", lambda tag: "sha256:w")
+    monkeypatch.setattr(wi, "image_labels", lambda tag: {wi.LABEL: "x"})
+    assert wi.warm_image("img:native-warm") == "img:native-warm"
 
 
 def test_a_warm_replay_names_its_base(monkeypatch):

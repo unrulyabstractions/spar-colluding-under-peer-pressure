@@ -45,7 +45,7 @@ def test_the_patch_classifies_through_the_provider():
 
     assert retry.install() and retry.install()
     should = OpenRouterAPI.should_retry
-    assert getattr(should, "_retry_google_400", False)
+    assert getattr(OpenRouterAPI, "_retry_google_400", False)
     decision = should(object.__new__(OpenRouterAPI), error(400, GOOGLE_400))
     assert decision and decision.kind == "transient"
     assert not should(object.__new__(OpenRouterAPI), error(400, {"message": "bad", "code": 400,

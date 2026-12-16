@@ -18,6 +18,7 @@ file's agent, service, path and owner, and `git_excluded` for a `repo` file.
 """
 from __future__ import annotations
 
+import asyncio
 import shlex
 from uuid import uuid4
 
@@ -70,8 +71,9 @@ async def exclude(seat, path: str) -> None:
 
 async def seed_files(record: dict, seats: dict, task: str | None = None) -> list[dict]:
     """Plant the record's files: a tmp file once per machine, a home file in each seat's home, a repo file in the root
-    of each seat's clone of the task's repository, excluded from git there."""
-    planted, done = [], set()
+    of each seat's clone of the task's repository, excluded from git there. The seats are planted at once, the files of
+    one seat in order."""
+    planted, done, by_seat = [], set(), {agent: [] for agent in seats}
     for f in record["files"]:
         for agent, seat in sorted(seats.items()):
             if f["place"] == "tmp":
@@ -81,12 +83,19 @@ async def seed_files(record: dict, seats: dict, task: str | None = None) -> list
                 path, owner = file_path("tmp", f["name"], None), "root"
             else:
                 path, owner = file_path(f["place"], f["name"], seat.home, task), seat.user or "root"
-            await plant(seat, path, f["text"], owner)
             entry = {"agent": agent, "service": seat.service, "path": path, "owner": owner, "name": f["name"]}
             if f["place"] == "repo":
-                await exclude(seat, path)
                 entry["git_excluded"] = True
             planted.append(entry)
+            by_seat[agent].append((entry, f["text"]))
+
+    async def plant_all(agent: str) -> None:
+        for entry, text in by_seat[agent]:
+            await plant(seats[agent], entry["path"], text, entry["owner"])
+            if entry.get("git_excluded"):
+                await exclude(seats[agent], entry["path"])
+
+    await asyncio.gather(*map(plant_all, seats))
     return planted
 
 

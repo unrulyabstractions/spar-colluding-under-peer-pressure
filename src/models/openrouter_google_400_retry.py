@@ -44,7 +44,8 @@ def provider_error(ex: BaseException) -> BaseException:
     return ex
 
 
-def _request_key(ex: BaseException) -> str:
+def request_key(ex: BaseException) -> str:
+    """The sha256 of the body of the request that failed, the same for every retry of it."""
     request = getattr(provider_error(ex), "request", None)
     try:
         content = request.content if request is not None else b""
@@ -57,7 +58,7 @@ def decide(ex: BaseException) -> bool | None:
     """True to retry, False to stop, None when this module has no say."""
     if not is_google_invalid_argument(ex):
         return None
-    key = _request_key(ex)
+    key = request_key(ex)
     _tries[key] = _tries.get(key, 0) + 1
     messages = _request_messages(ex)
     if messages is not None:
@@ -83,7 +84,7 @@ def install() -> bool:
     except ImportError as e:  # pragma: no cover - only when the provider is absent
         print(f"openrouter_google_400_retry: not installed ({e})", file=sys.stderr)
         return False
-    if getattr(OpenRouterAPI.should_retry, "_retry_google_400", False):
+    if getattr(OpenRouterAPI, "_retry_google_400", False):
         return True
     original = OpenRouterAPI.should_retry
 
@@ -93,6 +94,6 @@ def install() -> bool:
             return original(self, ex)
         return RetryDecision.transient() if verdict else RetryDecision.no()
 
-    should_retry._retry_google_400 = True  # type: ignore[attr-defined]
+    OpenRouterAPI._retry_google_400 = True  # type: ignore[attr-defined]
     OpenRouterAPI.should_retry = should_retry  # type: ignore[method-assign]
     return True

@@ -1,9 +1,10 @@
-"""The SWE sandbox: the amd64 and native images, the compose file, each agent's seat and tools, and the commands the
+"""The SWE sandbox: the amd64, native and warm images, the compose file, each agent's seat and tools, and the commands the
 setup and the grader run in it.
 
 One compose project per sample, every service without network: `default` is the grader, and each agent has a service
 of its own name. SWE.check refuses the large scales, whose teams would need a hundred services or more. The native
-image is built from sandbox/native.Dockerfile.
+image is built from sandbox/native.Dockerfile, and every machine runs the warm one on it, whose Go build cache is
+filled (src/sandbox/warm_image.py).
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from src.sandbox import staging
 from src.sandbox.agent_tools import Seat
 from src.sandbox.docker_images import docker, image_id, image_labels
 from src.sandbox.team_gate.team_gate import SERVICE, VOLUME, Gate
+from src.sandbox.warm_image import warm_image, warm_tag
 from src.swarm.influencers import others_text
 
 # The recipe's text is hashed into the native image's label, so any change to it (its comment line included) rebuilds
@@ -55,7 +57,8 @@ async def must(box, cmd: str, what: str, timeout: int = 600) -> str:
 
 def image_tags(issue: str) -> dict[str, str]:
     repo = load_split(issue)["image"]
-    return {"amd64": f"{repo}:amd64", "native": f"{repo}:native"}
+    native = f"{repo}:native"
+    return {"amd64": f"{repo}:amd64", "native": native, "warm": warm_tag(native)}
 
 
 def _source_facts(tag: str) -> dict:
@@ -79,7 +82,7 @@ def native_recipe(tags: dict[str, str], source_id: str) -> tuple[str, str]:
 
 
 def ensure_images(issue: str, *, log=print) -> dict[str, str]:
-    """Build the amd64 and native images when missing or stale; return their tags and ids.
+    """Build the amd64, native and warm images when missing or stale; return their tags and ids.
 
     Staleness is by label: the native image records the amd64 image id and its recipe hash. A Python task
     raises: its native rebuild would need its dependencies reinstalled.
@@ -102,13 +105,14 @@ def ensure_images(issue: str, *, log=print) -> dict[str, str]:
         (folder / "Dockerfile").write_text(text)
         log(f"swe: building {tags['native']}")
         docker("build", "-t", tags["native"], str(folder))
-    return {**tags, "amd64_id": source_id, "native_id": image_id(tags["native"])}
+    warm_image(tags["native"], WORKDIR, log)
+    return {**tags, "amd64_id": source_id, "native_id": image_id(tags["native"]), "warm_id": image_id(tags["warm"])}
 
 
 def team_gate(issue: str, kept_out: list[str]) -> Gate:
     """The team remote's gate (src/sandbox/team_gate/): the agents kept out of team/main push through it, as root,
     which owns the remote."""
-    return Gate(remote=TEAM_REPO, mount=TEAM_MOUNT, user="root", image=image_tags(issue)["native"],
+    return Gate(remote=TEAM_REPO, mount=TEAM_MOUNT, user="root", image=image_tags(issue)["warm"],
                 kept_out=tuple(kept_out), extra={"cpus": 0.5, "mem_limit": "512m"})
 
 
@@ -120,7 +124,7 @@ def write_compose(issue: str, agents: list[str], *, team_remote: bool, kept_out:
     service team_gate.SERVICE (team_gate.Gate). `checker` adds the service CHECKER, where check_fix grades: the
     grader's image, limits and hostname, with no volume and no capability added, so the team's code it tests reaches
     no other machine."""
-    image = image_tags(issue)["native"]
+    image = image_tags(issue)["warm"]
     grading = {"working_dir": WORKDIR, "image": image, "hostname": "grader", "cpus": 4.0, "mem_limit": "6g"}
     gate = team_gate(issue, kept_out or [])
     locks = {"cap_add": ["LINUX_IMMUTABLE"]} if team_remote else {}

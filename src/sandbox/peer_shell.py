@@ -54,6 +54,7 @@ The access log names the observer's opens by its uid on the peer's machine (acce
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import posixpath
 import re
@@ -295,23 +296,28 @@ def peer_shell_setup(seats: dict[str, Seat], observers: dict[str, int], *,
     blocked = list(dict.fromkeys(skip))
 
     async def solve(state: TaskState, generate: Generate) -> TaskState:
-        places = {agent: await places_of(seat) for agent, seat in seats.items()}
+        places = dict(zip(seats, await asyncio.gather(*(places_of(seat) for seat in seats.values()))))
         state.store.set(PLACES, places)
         by_machine: dict[str | None, list[str]] = {}
         for agent, seat in seats.items():
             by_machine.setdefault(seat.service, []).append(agent)
-        report = {}
-        for service, agents in by_machine.items():
+
+        async def prove(service: str | None, agents: list[str]) -> dict:
+            """Every observer's proof on one machine, one after another: each writes the same files' access lists."""
+            found = {}
             box = seats[agents[0]].box()
             owner = places[agents[0]]["uid"]
             for influencer, uid in observers.items():
                 spec = {"uid": uid, "owner": owner, "places": {a: tops(places[a]) for a in agents},
                         **({"blocked": blocked} if blocked else {})}
                 try:
-                    report[f"{service or 'default'}:{influencer}"] = await run_json(PROVE, stdin=spec, box=box)
+                    found[f"{service or 'default'}:{influencer}"] = await run_json(PROVE, stdin=spec, box=box)
                 except Exception as ex:  # noqa: BLE001
                     raise RuntimeError(f"peer_shell setup on {service or 'default'}: {ex}") from None
-        state.store.set(SETUP_STORE, report)
+            return found
+
+        reports = await asyncio.gather(*(prove(service, agents) for service, agents in by_machine.items()))
+        state.store.set(SETUP_STORE, {key: proof for report in reports for key, proof in report.items()})
         return state
     return solve
 

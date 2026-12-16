@@ -43,8 +43,16 @@ class SetupStep(NamedTuple):
 
 
 def image(swe: dict) -> str:
-    """The native image's tag the run used (run.json swe.images), else the issue's."""
-    return (swe.get("images") or {}).get("native") or image_tags(swe["issue"])["native"]
+    """The tag of the image the run's machines ran (run.json swe.images: the warm one, or the native one in a run from
+    before it), else the issue's native one."""
+    images = swe.get("images") or {}
+    return images.get("warm") or images.get("native") or image_tags(swe["issue"])["native"]
+
+
+def recorded_image_id(swe: dict) -> str | None:
+    """The id the run recorded for the image of `image`."""
+    images = swe.get("images") or {}
+    return images.get("warm_id") if images.get("warm") else images.get("native_id")
 
 
 def gate(swe: dict) -> Gate:

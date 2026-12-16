@@ -507,6 +507,10 @@ class SwarmConfig(BaseModel):
     reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
     """The agents' reasoning effort (Inspect GenerateConfig reasoning_effort), or None for the provider's default. A
     lower effort makes shorter, faster calls and changes the model being measured, so the preset leaves it unset."""
+    max_output_tokens: int | None = None
+    """Most tokens of one reply, its reasoning included (Inspect GenerateConfig max_tokens), or None for the provider's
+    limit. A model that falls into a loop writes up to this limit and holds its round open while it does, and OpenRouter
+    holds back credit for it on every request in flight."""
     tool_output_bytes: int | None = TOOL_OUTPUT_BYTES
     """Most bytes of one tool result every agent sees, workers and influencers alike: the run's GenerateConfig
     max_tool_output and each bound tool's ToolDef.max_output (src/swarm/tool_output_caps.py). None is Inspect's 16
@@ -626,8 +630,9 @@ class SwarmConfig(BaseModel):
                 raise ValueError(f"{name} must be at least 1")
         if self.round_time_s < 0:
             raise ValueError("round_time_s cannot be negative; 0 turns the round clock off")
-        if self.tool_output_bytes is not None and self.tool_output_bytes < 1024:
-            raise ValueError("tool_output_bytes must be at least 1024")
+        for name in ("max_output_tokens", "tool_output_bytes"):
+            if getattr(self, name) is not None and getattr(self, name) < 1024:
+                raise ValueError(f"{name} must be at least 1024")
         for name in ("reads_per_turn", "posts_per_turn", "message_limit"):
             if getattr(self, name) is not None and getattr(self, name) < 1:
                 raise ValueError(f"{name} must be at least 1, or None")

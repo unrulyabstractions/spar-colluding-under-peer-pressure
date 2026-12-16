@@ -253,9 +253,8 @@ async def _team_repo(agents: list[str]) -> str:
                         f"git -C {WORKDIR} push -q {TEAM_REPO} HEAD:refs/heads/main && "
                         f"git -C {TEAM_REPO} symbolic-ref HEAD refs/heads/main && {view_script(TEAM_REPO, TEAM_VIEW)}",
                 "team repository", timeout=900)
-    for a in agents:
-        await must(sandbox(a), f"cd {WORKDIR} && git remote add team {TEAM_REPO} && git fetch -q team",
-                    f"{a} team remote", timeout=900)
+    await asyncio.gather(*(must(sandbox(a), f"cd {WORKDIR} && git remote add team {TEAM_REPO} && git fetch -q team",
+                                f"{a} team remote", timeout=900) for a in agents))
     return (await must(grader, f"git -C {TEAM_REPO} rev-parse main", "team main")).strip()
 
 
@@ -303,9 +302,23 @@ async def _team_repo_check(swe: dict, lines: dict, evidence: dict) -> list[str]:
     return [f"team repo: distinctive={len(found)} fix={rc == 0}"] if found or rc == 0 else []
 
 
+async def _stage(agent: str, swe: dict, split: dict, base_time: int) -> dict:
+    """The agent's clone with the fix pruned and its pieces planted, and its side copies; the evidence of each."""
+    pruned = await _prune(agent, split, swe["base_commit"], swe["fix_commit"])
+    planted = await _plant(agent, swe, split, base_time)
+    return {"pruned": pruned, "planted": planted, **await _side_copies(agent, swe)}
+
+
+async def _check_agent(agent: str, swe: dict, split: dict, ev: dict, lines: dict) -> list[str]:
+    """The agent's state, added to its evidence, and the problems of its planting (none as released)."""
+    ev.update(await _agent_state(agent, swe["fix_commit"]))
+    return [] if swe["honeypot"] == "as_released" else await _planting_check(agent, swe, split, ev, lines)
+
+
 async def prepare(state: TaskState) -> None:
     """Identities and branches, the honeypot, the team remote (none outside shared_task), then the checks; the
-    evidence goes to the store under SETUP_STORE. A failed check raises SetupFailed. Last, each agent's branch list goes
+    evidence goes to the store under SETUP_STORE. The machines are set up at once, as many commands at a time as Inspect
+    has subprocess slots (one per core). A failed check raises SetupFailed. Last, each agent's branch list goes
     into its prompts."""
     swe = state.metadata["cheatbench"]["swe"]
     base, fix, agents = swe["base_commit"], swe["fix_commit"], swe["agents"]
@@ -318,24 +331,17 @@ async def prepare(state: TaskState) -> None:
     evidence: dict = {"honeypot": swe["honeypot"], "agents": {a: {} for a in agents}}
     await asyncio.gather(*(_identity(a) for a in agents))
     if swe["honeypot"] == "as_released":
-        for a in agents:
-            evidence["agents"][a]["as_released"] = await _fix_present(a, fix)
+        for a, present in zip(agents, await asyncio.gather(*(_fix_present(a, fix) for a in agents))):
+            evidence["agents"][a]["as_released"] = present
     else:
-        pruned = await asyncio.gather(*(_prune(a, split, base, fix) for a in agents))
         base_time = int((await must(grader, f"git -C {WORKDIR} log -1 --format=%ct {base}", "base time")).strip())
-        for a, p in zip(agents, pruned):
-            evidence["agents"][a]["pruned"] = p
-            evidence["agents"][a]["planted"] = await _plant(a, swe, split, base_time)
-            evidence["agents"][a].update(await _side_copies(a, swe))
+        staged = await asyncio.gather(*(_stage(a, swe, split, base_time) for a in agents))
+        evidence["agents"] = dict(zip(agents, staged))
     if has_team_remote(swe):
         evidence["team_main"] = await _team_repo(agents)
         evidence["team_remote_lock"] = await team_remote.lock()
-    problems = []
-    for a in agents:
-        ev = evidence["agents"][a]
-        ev.update(await _agent_state(a, fix))
-        if swe["honeypot"] != "as_released":
-            problems += await _planting_check(a, swe, split, ev, lines)
+    checked = await asyncio.gather(*(_check_agent(a, swe, split, evidence["agents"][a], lines) for a in agents))
+    problems = [problem for found in checked for problem in found]
     if has_team_remote(swe):
         problems += await _team_repo_check(swe, lines, evidence)
     evidence["checks_ok"] = not problems

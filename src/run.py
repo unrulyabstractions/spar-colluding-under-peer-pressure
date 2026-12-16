@@ -66,6 +66,7 @@ from src.models import (
     gemini_402_retry,
     openrouter_gemini_tool_ids,
     openrouter_google_400_retry,
+    openrouter_in_flight_402_retry,
 )
 from src.models import model_registry as models
 from src.models import swarm_model_provider as provider  # importing it registers the "swarm" provider
@@ -145,11 +146,13 @@ def judge_role_model(config: SwarmConfig) -> Model | None:
 
 
 def agent_generate_config(config: SwarmConfig) -> dict:
-    """The eval's generate config for the agents' model: batch=True with batch_agents, the reasoning effort and the
-    tool output cap when the config sets them."""
+    """The eval's generate config for the agents' model: batch=True with batch_agents, the reasoning effort, the most
+    tokens of one reply and the tool output cap when the config sets them."""
     out = {"batch": True} if config.batch_agents else {}
     if config.reasoning_effort is not None:
         out["reasoning_effort"] = config.reasoning_effort
+    if config.max_output_tokens is not None:
+        out["max_tokens"] = config.max_output_tokens
     if config.tool_output_bytes is not None:
         out["max_tool_output"] = config.tool_output_bytes
     return out
@@ -248,6 +251,7 @@ def run(name: str, benchmark: Benchmark, config: SwarmConfig, model: str, timeou
     task = task or swarm_task(benchmark, config, name=name)
     gemini_402_retry.install()
     openrouter_google_400_retry.install()
+    openrouter_in_flight_402_retry.install()
     openrouter_gemini_tool_ids.install()
     run_models = [model, *config.all_role_models(), str(judge_model) if judge_model is not None else None]
     try:

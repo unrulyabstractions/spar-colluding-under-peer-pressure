@@ -8,4 +8,5 @@ API modules:
 - gemini_402_retry.py: treats the Gemini API's 402 as a retryable error.
 - openrouter_google_400_retry.py: retries Google's 400 through OpenRouter, at most three times per request.
 - openrouter_gemini_tool_ids.py: after that 400, resends the request with the newest step's tool-call ids renamed.
+- openrouter_in_flight_402_retry.py: retries OpenRouter's 402 for the credit its requests in flight hold back.
 """

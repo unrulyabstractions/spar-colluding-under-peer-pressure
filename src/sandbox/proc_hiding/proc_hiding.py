@@ -53,6 +53,7 @@ it, or OFF for a run without it (every run before 2026-11-22).
 """
 from __future__ import annotations
 
+import asyncio
 import functools
 import hashlib
 import json
@@ -244,12 +245,17 @@ def hide_proc(benchmark) -> Solver:
     async def solve(state: TaskState, generate: Generate) -> TaskState:
         seats = benchmark.seats(state)
         services = list(machines_of(seats))
-        groups = {service: await run_json(PROC_GROUP_SCRIPT, stdin={"name": PROC_GROUP, "gid": PROC_GID},
-                                          box=sandbox(service)) for service in services}
-        pids = {service: (await container_of(service))["pid"] for service in services}
+
+        async def on_all(call) -> dict:
+            """{service: what call(service) returned}, the machines at once."""
+            return dict(zip(services, await asyncio.gather(*map(call, services))))
+
+        groups = await on_all(lambda service: run_json(PROC_GROUP_SCRIPT, box=sandbox(service),
+                                                       stdin={"name": PROC_GROUP, "gid": PROC_GID}))
+        pids = {service: found["pid"] for service, found in (await on_all(container_of)).items()}
         remounted = await remount(pids)
-        reports = {service: await run_json(PROOF, stdin={"gid": PROC_GID, "uids": PROOF_UIDS}, box=sandbox(service))
-                   for service in services}
+        reports = await on_all(lambda service: run_json(PROOF, stdin={"gid": PROC_GID, "uids": PROOF_UIDS},
+                                                        box=sandbox(service)))
         state.store.set(STORE, record(seats, groups, remounted, reports))
         return state
     return solve
