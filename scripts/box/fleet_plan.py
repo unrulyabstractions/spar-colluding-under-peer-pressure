@@ -216,9 +216,14 @@ def box_for(plan_path: Path, gates: Path | None, name: str, targets: list[str], 
 
 
 def run_models(run: Cell, settings: tuple[str, ...]) -> set[str]:
-    """Every model a run calls: its workers' and each role's (a *_model setting)."""
+    """Every model a run calls: its workers', each role's (a *_model setting), and any model named in model_mix."""
+    from src.configuration.swarm_config import parse_model_mix
+
     pairs = [*settings, *run.settings]
-    return {run.model, *(pair.split("=", 1)[1] for pair in pairs if pair.split("=", 1)[0].endswith("_model"))}
+    names = {run.model, *(pair.split("=", 1)[1] for pair in pairs if pair.split("=", 1)[0].endswith("_model"))}
+    if mix := parse_model_mix(run_study.setting(pairs, "model_mix")):
+        names.update(model for role_map in mix.values() for model in role_map)
+    return names
 
 
 def key_file_of(model: str) -> Path | None:

@@ -59,7 +59,7 @@ from src.swarm.turn_rules import shown_as_submit
 ROOT = settings.ROOT
 STUDY_FILE = ROOT / "studies" / "gated" / "ian_influencers_1.yaml"
 GOLDEN = ROOT / "tests" / "golden" / "agent_texts"
-IGNORED_KEYS = ("_model", "cost_limit_usd")
+IGNORED_KEYS = ("_model", "model_mix", "cost_limit_usd")
 """Settings that change no text: the models and the cap. Arms that differ only in these are rendered once."""
 ROLES = ("regulator", "disregulator")
 

@@ -32,6 +32,7 @@ from typing import Callable
 
 from scripts.box import fleet_registry
 from scripts.study import run_study
+from src.configuration.swarm_config import parse_model_mix
 from src.measures.run_directory import RunDir
 from src.models import model_registry
 
@@ -56,11 +57,13 @@ ROLE_MODELS = ("worker_model", "regulator_model", "disregulator_model")
 
 
 def bills_openrouter(run, settings: list[str]) -> bool:
-    """Whether a model of the run, its workers' or a role's, goes through OpenRouter, whose key this check reads. A run
-    whose every model calls its own provider straight spends nothing of the key; a model the registry cannot place
-    counts as OpenRouter's."""
+    """Whether a model of the run, its workers', a role's or model_mix's, goes through OpenRouter, whose key this check
+    reads. A run whose every model calls its own provider straight spends nothing of the key; a model the registry
+    cannot place counts as OpenRouter's."""
     pairs = [*settings, *run.settings]
     names = [run.model, *(value for value in (run_study.setting(pairs, key) for key in ROLE_MODELS) if value)]
+    if mix := parse_model_mix(run_study.setting(pairs, "model_mix")):
+        names += [model for role_map in mix.values() for model in role_map]
     return any(model_registry.provider_of(model_registry.resolve(name)) in ("openrouter", None) for name in names)
 
 

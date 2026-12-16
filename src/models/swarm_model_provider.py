@@ -55,10 +55,11 @@ def role_model(model: str) -> str:
     return PREFIX + model
 
 
-def agent_model(role_models: dict[str, str | None] | None, roles: dict[str, str] | None, agent: str) -> str | None:
-    """The AgentSpec model string of an agent whose role has a model of its own (SwarmConfig.role_models), or None
-    where the agent runs the eval's model."""
-    chosen = (role_models or {}).get(role_of(roles, agent))
+def agent_model(role_models: dict[str, str | None] | None, roles: dict[str, str] | None, agent: str,
+                agent_models: dict[str, str] | None = None) -> str | None:
+    """The AgentSpec model string of an agent with a model of its own (SwarmConfig.agent_models, then
+    SwarmConfig.role_models), or None where the agent runs the eval's model."""
+    chosen = (agent_models or {}).get(agent) or (role_models or {}).get(role_of(roles, agent))
     return role_model(chosen) if chosen else None
 
 

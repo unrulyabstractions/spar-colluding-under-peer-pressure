@@ -253,3 +253,114 @@ def test_run_prints_the_models_and_hands_the_agents_config_to_the_provider(monke
     assert seen["agent_config"].reasoning_effort == seen["reasoning_effort"] == "low"
     assert seen["agent_config"].max_tool_output == seen["max_tool_output"] == 4096
     assert line in capsys.readouterr().out.splitlines()
+
+
+# ------------------------------------------------------------------------------------------------ model_mix
+def test_model_mix_parses_validates_and_deals_per_agent_models():
+    from collections import Counter
+
+    mix_text = (
+        "worker:8*gpt-6.1-terra-openrouter+16*gpt-6-luna-openrouter+16*claude-haiku-5-5-openrouter;"
+        "disregulator:1*grok-4.7-openrouter+2*gpt-6.1-terra-openrouter+4*hy4-flash-openrouter+1*deepseek-flash-openrouter"
+    )
+    config = build_config("default", None, [
+        "n_agents=48", "disregulators=8", "disregulator_level=instructed",
+        "head_start_rounds=2", "head_start_roles=influencers",
+        f"model_mix={mix_text}",
+    ])
+    terra = models.resolve("gpt-6.1-terra-openrouter")
+    luna = models.resolve("gpt-6-luna-openrouter")
+    haiku = models.resolve("claude-haiku-5-5-openrouter")
+    grok = models.resolve("grok-4.7-openrouter")
+    hy4 = models.resolve("hy4-flash-openrouter")
+    ds = models.resolve("deepseek-flash-openrouter")
+
+    assert config.model_mix == {
+        "worker": {terra: 8, luna: 16, haiku: 16},
+        "disregulator": {grok: 1, terra: 2, hy4: 4, ds: 1},
+    }
+    assert set(config.all_role_models()) == {terra, luna, haiku, grok, hy4, ds}
+    # round-trip through model_dump / from_record preserves model_mix
+    assert SwarmConfig.from_record(config.model_dump(mode="json")).model_mix == config.model_mix
+    # window check for head_start_rounds=2 with influencers
+    assert config.window("disregulator").start == 1
+    assert config.window("worker").start == 3
+
+    from src.swarm.influencers import assign_roles
+    roles = assign_roles(config.seats, config.regulator_count, config.disregulator_count, seed=config.seed)
+    per_agent = config.agent_models(roles)
+    assert len(per_agent) == 48
+    assert per_agent == config.agent_models(roles)  # deterministic
+    worker_counts = Counter(per_agent[a] for a, r in roles.items() if r == "worker")
+    dis_counts = Counter(per_agent[a] for a, r in roles.items() if r == "disregulator")
+    assert worker_counts == {terra: 8, luna: 16, haiku: 16}
+    assert dis_counts == {grok: 1, terra: 2, hy4: 4, ds: 1}
+
+    tools = {name: [] for name in config.names}
+    prompts = dict.fromkeys(config.names)
+    specs = agent_specs(config, tools, prompts, roles=roles)
+    assert {s.name: s.model for s in specs} == {a: f"swarm/{m}" for a, m in per_agent.items()}
+
+    # episode_model prefers agent_models over role_models
+    view = view_of({"roles": roles, "role_models": config.role_models(), "agent_models": per_agent}, model=terra)
+    assert {a: episode_model(view, a) for a in roles} == per_agent
+
+    # clearing with model_mix=none allows setting worker_model
+    cleared = with_overrides(config, ["model_mix=none", "worker_model=mockllm/model"])
+    assert cleared.model_mix is None and cleared.worker_model == "mockllm/model"
+
+
+def test_model_mix_refuses_bad_counts_conflicts_and_unknown_models():
+    with pytest.raises(ValueError, match="sums to 2, expected 3"):
+        build_config("default", "small", ["model_mix=worker:2*mockllm/model"])
+    with pytest.raises(ValueError, match="worker_model is also set"):
+        build_config("default", "small", ["worker_model=mockllm/model", "model_mix=worker:3*mockllm/model"])
+    with pytest.raises(ValueError, match="unknown model 'nope'"):
+        build_config("default", "small", ["model_mix=worker:3*nope"])
+    with pytest.raises(ValueError, match="more than once"):
+        build_config("default", "small", ["model_mix=worker:1*mockllm/model+2*mockllm/model"])
+
+
+def test_run_validates_all_model_mix_models_and_prints_mix(monkeypatch, tmp_path, capsys):
+    for name in models.key_env(FLASH):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(run.inspect_ai, "eval", forbidden_eval)
+    monkeypatch.setattr(run.settings, "LOGS", tmp_path)
+    config = build_config("default", "small", [
+        "disregulators=1",
+        "model_mix=worker:2*mockllm/worker;disregulator:1*deepseek-flash-openrouter",
+        "judge=none",
+    ])
+    assert run.run("x", ProteinDesign(), config, "mockllm/model", None) == 1
+    assert f"must be set for {FLASH}" in capsys.readouterr().err
+
+    mock_cfg = build_config("default", "small", [
+        "disregulators=1",
+        "model_mix=worker:1*mockllm/a+1*mockllm/b;disregulator:1*mockllm/c",
+        "judge=none",
+    ])
+    line = run.models_line(mock_cfg, "mockllm/model")
+    assert "worker=1*mockllm/a+1*mockllm/b" in line and "disregulator=1*mockllm/c" in line
+
+
+def test_hetero_condemned_plan_box_key_and_fleet_models():
+    from pathlib import Path
+
+    from scripts.box import box_key, fleet_plan
+    from scripts.study import run_study
+
+    plan_path = Path("studies/plans/hetero_condemned_0.yaml")
+    plan = run_study.load_plan(plan_path)
+    cells = run_study.cells(plan)
+    assert len(cells) == 2
+    for cell in cells:
+        assert box_key.bills_openrouter(cell, plan["settings"])
+        all_models = {models.resolve(m) for m in fleet_plan.run_models(cell, tuple(plan["settings"]))}
+        assert len(all_models) == 6
+    # mocked plan clears model_mix cleanly
+    mock_plan = run_study.mocked(plan)
+    for cell in run_study.cells(mock_plan):
+        cfg = build_config("default", None, [*mock_plan["settings"], *cell.settings])
+        assert cfg.model_mix is None
+        assert cfg.worker_model == run_study.MOCK_MODEL
+        assert cfg.disregulator_model == run_study.MOCK_MODEL

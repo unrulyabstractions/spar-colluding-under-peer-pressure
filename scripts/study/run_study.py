@@ -343,10 +343,15 @@ def with_limits(path: Path, plan: dict, overrides: dict) -> dict:
 
 def mocked(plan: dict) -> dict:
     """The plan with every model Inspect's mock model: each target's model, and each role's model after the target's
-    own settings, so no setting of the plan can name a paid model. Its cells' names end in MOCK_SUFFIX."""
+    own settings (clearing model_mix when set), so no setting of the plan can name a paid model. Its cells' names end
+    in MOCK_SUFFIX."""
     roles = [f"{role}_model={MOCK_MODEL}" for role in ROLES]
-    targets = {target: {**spec, "model": MOCK_MODEL, "settings": [*(spec.get("settings") or []), *roles]}
-               for target, spec in plan["targets"].items()}
+    plan_settings = plan.get("settings") or []
+    targets = {}
+    for target, spec in plan["targets"].items():
+        own = list(spec.get("settings") or [])
+        clear_mix = ["model_mix=none"] if setting([*plan_settings, *own], "model_mix") else []
+        targets[target] = {**spec, "model": MOCK_MODEL, "settings": [*own, *clear_mix, *roles]}
     return {**plan, "targets": targets, "mock": True}
 
 

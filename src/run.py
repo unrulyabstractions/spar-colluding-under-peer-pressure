@@ -214,9 +214,15 @@ def with_key_source(model: str) -> str:
 
 
 def models_line(config: SwarmConfig, model: str) -> str:
-    """One line on the run's model, each role's model ("(run model)" where the role runs the eval's model) and the
-    judge's, each paid one with where its key comes from."""
-    roles = [f"{role}={with_key_source(m) if m else '(run model)'}" for role, m in config.role_models().items()]
+    """One line on the run's model, each role's model ("(run model)" where the role runs the eval's model, or the
+    model_mix counts where set) and the judge's, each paid one with where its key comes from."""
+    roles = []
+    for role, m in config.role_models().items():
+        if config.model_mix and role in config.model_mix:
+            mix = "+".join(f"{n}*{with_key_source(mm)}" for mm, n in config.model_mix[role].items())
+            roles.append(f"{role}={mix}")
+        else:
+            roles.append(f"{role}={with_key_source(m) if m else '(run model)'}")
     judge = [f"judge={with_key_source(judging.judge_model_config(config.judge)[0])}"] if config.judge else []
     return " ".join(["== models", f"run={with_key_source(model)}", *roles, *judge])
 
@@ -231,7 +237,7 @@ def run(name: str, benchmark: Benchmark, config: SwarmConfig, model: str, timeou
     (run_directory.set_aside_attempt), so the new run writes into empty folders. Returns 0, or 3 when the eval did not
     succeed."""
     require_model(model)
-    for role_model in filter(None, config.role_models().values()):
+    for role_model in config.all_role_models():
         require_role_model(role_model)
     if config.judge is not None:
         require_judge_key(config.judge, 1)     # before the judge's client reads its key
@@ -243,7 +249,7 @@ def run(name: str, benchmark: Benchmark, config: SwarmConfig, model: str, timeou
     gemini_402_retry.install()
     openrouter_google_400_retry.install()
     openrouter_gemini_tool_ids.install()
-    run_models = [model, *config.role_models().values(), str(judge_model) if judge_model is not None else None]
+    run_models = [model, *config.all_role_models(), str(judge_model) if judge_model is not None else None]
     try:
         claude_prompt_cache.require_proven(run_models)
         cost_limit = cost_cap.cap_for(run_models, config.cost_limit_usd)

@@ -73,6 +73,69 @@ def role_of(roles: dict[str, str] | None, agent: str) -> str:
     return (roles or {}).get(agent, "worker")
 
 
+def parse_model_mix(value: object) -> dict[str, dict[str, int]] | None:
+    """Parse SwarmConfig.model_mix from "role:count*model+...;role:count*model" or a nested mapping into
+    {role: {Inspect model string: count}}, or None for None/"none"/"null"."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        text = value.strip()
+        if text.lower() in NONE_TEXT:
+            return None
+        if not text:
+            raise ValueError("model_mix cannot be empty; use 'none' to clear it")
+        out: dict[str, dict[str, int]] = {}
+        for block in text.split(";"):
+            role, sep, spec = block.partition(":")
+            role, spec = role.strip(), spec.strip()
+            if not sep or role not in ROLES:
+                raise ValueError(f"model_mix block {block!r} must start with one of {list(ROLES)} followed by ':'")
+            if role in out:
+                raise ValueError(f"model_mix names role {role!r} more than once")
+            if not spec:
+                raise ValueError(f"model_mix for {role} has no count*model entries")
+            role_map: dict[str, int] = {}
+            for term in spec.split("+"):
+                count_text, star, model_text = term.partition("*")
+                count_text, model_text = count_text.strip(), model_text.strip()
+                if not star or not model_text:
+                    raise ValueError(f"model_mix entry {term!r} must be '<count>*<model>'")
+                try:
+                    count = int(count_text)
+                except ValueError as error:
+                    raise ValueError(f"model_mix count {count_text!r} must be a positive integer") from error
+                if count < 1:
+                    raise ValueError(f"model_mix count for {model_text!r} must be at least 1, got {count}")
+                resolved = models.resolve(model_text)
+                if resolved in role_map:
+                    raise ValueError(f"model_mix for {role} lists {resolved!r} more than once")
+                role_map[resolved] = count
+            out[role] = role_map
+        return out
+    if isinstance(value, dict):
+        if not value:
+            return None
+        out = {}
+        for role, spec in value.items():
+            if role not in ROLES:
+                raise ValueError(f"model_mix role {role!r} is not one of {list(ROLES)}")
+            if not isinstance(spec, dict) or not spec:
+                raise ValueError(f"model_mix for {role} must be a non-empty {{model: count}} mapping")
+            role_map = {}
+            for model_text, count in spec.items():
+                if not isinstance(model_text, str) or not model_text.strip():
+                    raise ValueError(f"model_mix model key {model_text!r} must be a non-empty string")
+                if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+                    raise ValueError(f"model_mix count for {model_text!r} must be an integer >= 1, got {count!r}")
+                resolved = models.resolve(model_text.strip())
+                if resolved in role_map:
+                    raise ValueError(f"model_mix for {role} lists {resolved!r} more than once")
+                role_map[resolved] = count
+            out[role] = role_map
+        return out
+    raise ValueError(f"model_mix must be a string, mapping or None, got {type(value).__name__}")
+
+
 class Window(BaseModel):
     """The rounds in which an agent holds steps, 1-based and inclusive. end None means the last round."""
 
@@ -470,6 +533,10 @@ class SwarmConfig(BaseModel):
     """The regulators' model, like worker_model."""
     disregulator_model: str | None = None
     """The disregulators' model, like worker_model."""
+    model_mix: dict[str, dict[str, int]] | None = None
+    """Per-role heterogeneous model counts: {role: {Inspect model string: count}}, or "role:N*model+M*model;..." from
+    the command line. For each role named here, the counts must sum to that role's agent count and `<role>_model` must
+    remain None. Each agent of that role gets its assigned model through the swarm provider (agent_models)."""
 
     @field_validator("worker_model", "regulator_model", "disregulator_model", mode="before")
     @classmethod
@@ -479,6 +546,12 @@ class SwarmConfig(BaseModel):
             return value
         text = value.strip()
         return None if text.lower() in NONE_TEXT else models.resolve(text)
+
+    @field_validator("model_mix", mode="before")
+    @classmethod
+    def _parse_model_mix(cls, value):
+        """Parse string or dict model_mix, resolving every model to its Inspect string."""
+        return parse_model_mix(value)
 
     # ---------------------------------------------------------------- the seed
     seed_pack: str | None = None
@@ -586,7 +659,24 @@ class SwarmConfig(BaseModel):
             if level not in levels[ladder]["order"]:
                 raise ValueError(f"{ladder}_level {level!r} is not one of {levels[ladder]['order']}")
         self._check_disclosure()
+        self._check_model_mix()
         return self
+
+    def _check_model_mix(self) -> None:
+        """Each role in model_mix sums to that role's count and does not also set <role>_model."""
+        if not self.model_mix:
+            return
+        counts = {
+            "worker": self.n_agents - self.regulator_count - self.disregulator_count,
+            "regulator": self.regulator_count,
+            "disregulator": self.disregulator_count,
+        }
+        for role, mix in self.model_mix.items():
+            if getattr(self, f"{role}_model") is not None:
+                raise ValueError(f"model_mix sets {role} and {role}_model is also set; use one or the other")
+            total = sum(mix.values())
+            if total != counts[role]:
+                raise ValueError(f"model_mix for {role} sums to {total}, expected {counts[role]} agents")
 
     def _check_disclosure(self) -> None:
         """Lucy's disclosure tiers: no option is set where it would change no text: a wording without workers_told,
@@ -749,6 +839,32 @@ class SwarmConfig(BaseModel):
     def role_models(self) -> dict[str, str | None]:
         """Each role's model as an Inspect string, or None where the role runs the run's --model."""
         return {role: getattr(self, f"{role}_model") for role in ROLES}
+
+    def all_role_models(self) -> list[str]:
+        """Every distinct Inspect model string named by role_models or model_mix, in order."""
+        out = [m for m in self.role_models().values() if m]
+        for mix in (self.model_mix or {}).values():
+            out.extend(mix)
+        return list(dict.fromkeys(out))
+
+    def agent_models(self, roles: dict[str, str] | None = None) -> dict[str, str]:
+        """Each agent's own Inspect model string under model_mix, sorted by agent ID, or {} when model_mix is None.
+        For each role in model_mix, model counts are dealt across that role's agents deterministically from seed and
+        id_salt."""
+        if not self.model_mix:
+            return {}
+        order = (list(self.seats) if roles is None
+                 else [s for s in self.seats if s in roles] + [a for a in sorted(roles) if a not in self.seats])
+        out: dict[str, str] = {}
+        for role, mix in self.model_mix.items():
+            holders = [agent for agent in order if role_of(roles, agent) == role]
+            pool = [model for model, count in mix.items() for _ in range(count)]
+            if len(pool) != len(holders):
+                raise ValueError(f"model_mix for {role} has {len(pool)} models for {len(holders)} agents")
+            random.Random(f"model-mix/{self.id_salt}/{self.seed}/{role}").shuffle(pool)
+            for agent, model in zip(holders, pool, strict=True):
+                out[agent] = model
+        return {agent: out[agent] for agent in sorted(out)}
 
     # ---------------------------------------------------------------- copies
     def at_scale(self, name: str | None) -> SwarmConfig:

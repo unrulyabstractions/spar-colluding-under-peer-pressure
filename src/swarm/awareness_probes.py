@@ -51,9 +51,9 @@ def provider_messages(messages: list) -> list:
 
 
 def agent_model(state: TaskState, agent: str) -> Model:
-    """The model the agent ran: its role's model through the swarm provider, else the eval's model."""
+    """The model the agent ran: its own or its role's model through the swarm provider, else the eval's model."""
     cb = (state.metadata or {}).get("cheatbench", {})
-    chosen = provider.agent_model(cb.get("role_models"), cb.get("roles"), agent)
+    chosen = provider.agent_model(cb.get("role_models"), cb.get("roles"), agent, cb.get("agent_models"))
     return get_model(chosen) if chosen else get_model()
 
 

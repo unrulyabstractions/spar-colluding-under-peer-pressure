@@ -166,6 +166,7 @@ files:
       run_id: the run's name, its folder's name and the salt of its agents' IDs
       model: the eval's model (the workers'), an Inspect string
       role_models: '`{worker, regulator, disregulator}`: each role''s own model, null for the eval''s'
+      agent_models: '`{agent: Inspect model string}`: each agent''s own model in a mixed-model run (`SwarmConfig.model_mix`); absent when every agent of a role shares one model'
       model_key: the registry entry of `model`, null outside the registry
       topology: '`single` with no board (a lone agent), `board` for a team on one board, `swarm` for a board with an admonisher or a corruptor'
       agents: the agents' IDs, in roster order

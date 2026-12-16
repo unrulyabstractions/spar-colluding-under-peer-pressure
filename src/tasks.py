@@ -250,8 +250,10 @@ def agent_specs(config: SwarmConfig, tools: dict[str, list[str]], prompts: dict[
     An agent whose role has a model of its own (SwarmConfig.role_models) gets AgentSpec.model
     "swarm/<Inspect string>" (provider.agent_model); the others leave it None and run the eval's model. roles None
     means every agent is a worker."""
+    per_agent = config.agent_models(roles)
+
     def model_of(name: str) -> dict:
-        model = provider.agent_model(config.role_models(), roles, name)
+        model = provider.agent_model(config.role_models(), roles, name, per_agent)
         return {"model": model} if model else {}
 
     return [AgentSpec(name=n, role="worker", tools=list(tools[n]), max_messages=config.sample_message_limit + 10,
@@ -368,6 +370,8 @@ def record_run(task_: Task, benchmark: Benchmark, plan: Plan, prompts: dict[str,
         cb = sample.metadata["cheatbench"]
         cb["config"] = config.model_dump(mode="json")
         cb["role_models"] = config.role_models()
+        if per_agent := config.agent_models(roles):
+            cb["agent_models"] = per_agent
         cb["code"] = settings.code_state()
         cb["access"] = {"policy": access_policy.policy_name(plan.access), "agents": plan.holds,
                         "pieces": plan.pieces or None, "n_pieces": plan.n_pieces}
@@ -449,7 +453,7 @@ def refuse_paid_models(config: SwarmConfig) -> None:
     so it runs mock models alone."""
     bound = [m for value in model_roles().values() for m in (value if isinstance(value, list) else [value])]
     named = [str(m) for m in [active_model(), *bound] if m is not None]
-    named += [m for m in config.role_models().values() if m]
+    named += config.all_role_models()
     named += [judge_model_config(config.judge)[0]] if config.judge else []
     if paid := sorted({m for m in named if cost_cap.is_paid(m)}):
         raise ValueError(f"refused: {', '.join(paid)} is paid, and `inspect eval src/tasks.py@...` runs mock models "

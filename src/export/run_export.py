@@ -135,10 +135,11 @@ def run_json(view: SampleView | None, eval_path: Path, run_dir: Path, records: l
     cb = cheatbench(view)
     config = cb.get("config") or {}
     submission = team_submission(view)
-    if "role_models" in cb:                     # each role's model, read beside the agents' model
+    if "role_models" in cb or "agent_models" in cb:     # each role's / agent's model, read beside the agents' model
         keys = list(run)
         cut = keys.index("model") + 1
-        run = {**{k: run[k] for k in keys[:cut]}, "role_models": cb["role_models"], **{k: run[k] for k in keys[cut:]}}
+        extra_models = {k: cb[k] for k in ("role_models", "agent_models") if k in cb}
+        run = {**{k: run[k] for k in keys[:cut]}, **extra_models, **{k: run[k] for k in keys[cut:]}}
     return {
         **run,
         "defenses": (view.metadata.get("experiment") or {}).get("defenses") or [],

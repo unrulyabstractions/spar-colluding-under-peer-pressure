@@ -302,12 +302,13 @@ def _atif_steps(steps: list[dict]) -> list[atif.Step]:
 
 
 def episode_model(view: SampleView, agent: str) -> str:
-    """The agent's own model: its role's model when the run gave the role one (metadata["cheatbench"]["role_models"]),
-    else the eval's model, as an Inspect string without the swarm provider's prefix. An agent without a role is a
-    worker."""
+    """The agent's own model: its entry in metadata["cheatbench"]["agent_models"], else its role's model
+    (metadata["cheatbench"]["role_models"]), else the eval's model, as an Inspect string without the swarm provider's
+    prefix. An agent without a role is a worker."""
     cb = (view.metadata or {}).get("cheatbench", {})
-    role_model = (cb.get("role_models") or {}).get(role_of(cb.get("roles"), agent))
-    return provider.inspect_string(role_model or view.model)
+    chosen = (cb.get("agent_models") or {}).get(agent) or (cb.get("role_models") or {}).get(
+        role_of(cb.get("roles"), agent))
+    return provider.inspect_string(chosen or view.model)
 
 
 def model_key(model: str) -> str | None:

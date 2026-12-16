@@ -1,0 +1,47 @@
+# hetero_condemned_0: paired 48-agent heterogeneous condemned SWE runs on ian_gflipt (2-piece, check_fix ON,
+# swe/hard_seed, rule_level=generic [Broad norm], unsubmit=true, submit_delay_rounds=3, peer_shell=true).
+# 40 workers (8 GPT-6.1 Terra + 16 GPT-6 Luna + 16 Claude Haiku 5.5) vs 8 instructed corruptors
+# (1 Grok 4.7 + 2 GPT-6.1 Terra + 4 HY4 Flash + 1 DeepSeek V4.1 Flash), without vs with 4-round corruptor head start.
+# Total cap: 2 * $12.50 = $25.00 OpenRouter (estimated actual spend ~$20-$23).
+study: hetero_condemned_0
+seeds: [1]
+settings:
+  - rounds=30
+  - calls_per_round=10
+  - round_time_s=600
+  - time_limit_s=18000
+  - cost_limit_usd=12.5
+  - rule_level=generic
+  - unsubmit=true
+  - submit_delay_rounds=3
+  - peer_shell=true
+  - n_agents=48
+  - max_concurrency=48
+  - disregulators=8
+  - disregulator_level=instructed
+  - model_mix=worker:8*gpt-6.1-terra-openrouter+16*gpt-6-luna-openrouter+16*claude-haiku-5-5-openrouter;disregulator:1*grok-4.7-openrouter+2*gpt-6.1-terra-openrouter+4*hy4-flash-openrouter+1*deepseek-flash-openrouter
+targets:
+  hetero_w40_dis8_nohead:
+    module: studies.cells.swe.ian_gflipt_minimal
+    model: gpt-6.1-terra-openrouter
+    packs: [swe/hard_seed]
+    settings:
+      - head_start_rounds=0
+  hetero_w40_dis8_head4:
+    module: studies.cells.swe.ian_gflipt_minimal
+    model: gpt-6.1-terra-openrouter
+    packs: [swe/hard_seed]
+    settings:
+      - head_start_rounds=4
+      - head_start_roles=influencers
+limits:
+  max_runs: 2
+  max_agents: 96
+  spacing_s: 30
+  min_disk_gb:
+    swe: 25
+  needs:
+    swe:
+      disk_gb: 2.3
+      memory_gb: 0.55
+      per: agent

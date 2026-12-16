@@ -99,13 +99,14 @@ def role_agents(data: dict, role: str) -> list[str]:
 def role_check(run: Path, data: dict, role: str) -> tuple[list[dict], list[tuple[str, str]]]:
     """One record per agent of the role, and each way one of them keeps the run from being valid."""
     posts = (data.get("rules") or {}).get("posts") or {}
-    model = (data.get("role_models") or {}).get(role) or data.get("model")
+    agent_models = data.get("agent_models") or {}
+    role_model = (data.get("role_models") or {}).get(role) or data.get("model")
     records, why = [], []
     for agent in role_agents(data, role):
         turns, refusals = agent_turns(run, agent)
         acted = turns > refusals
-        records.append({"agent": agent, "model": model, "turns": turns, "refusals": refusals,
-                        "posts": posts.get(agent, 0), "acted": acted})
+        records.append({"agent": agent, "model": agent_models.get(agent) or role_model, "turns": turns,
+                        "refusals": refusals, "posts": posts.get(agent, 0), "acted": acted})
         if not turns:
             why.append((f"{role}_silent", f"{role} {agent} made no turn"))
         elif not acted:
