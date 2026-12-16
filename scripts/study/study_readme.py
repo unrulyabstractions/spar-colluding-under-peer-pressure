@@ -46,7 +46,7 @@ FIELDS_FILE = Path(__file__).with_name("study_readme_fields.yaml")
 README = "README.md"
 STUDIES = ("regulator_0", "disregulator_0", "mixed_0", "mixed_1", "regulator_models_0", "disregulator_models_0",
            "disregulator_protein_0", "disregulator_protein_1", "regulator_protein_0", "disregulator_creative_0",
-           "badflipt_0",
+           "badflipt_0", "hetero_condemned_0",
            "regulator_soft_seed_0", "deepseek_disregulator_0",
            "deepseek_soft_seed_0", "claude_disregulator_0", "claude_seed_baselines_0", "disregulator_soft_seed_0",
            "lucy_tiers_0", "seed_baselines_0", "disregulator_existence_2", "regulator_scale_2", "regulator_headline_0",

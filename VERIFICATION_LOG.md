@@ -8345,3 +8345,5 @@ machine and compared every file with its copy here. I read each teardown log's s
 - WHAT: the two hetero_condemned_0 runs. HOW: their logs read offline: the call order is playable, the rebuilt setup equals the recorded one with the plan's new cap and reply limit, and all 96 rebuilt conversations equal the last recorded request. RESULT: VERIFIED offline, UNVERIFIED in sandboxes.
 - WHAT: a live continuation on a real provider, peer_shell during playback, a 48-agent playback, protein and creative runs. RESULT: UNVERIFIED, never run.
 - WHAT: the unit suite. HOW: 4858 passed, 26 failed, 43 skipped; the same 26 fail on main 5c422f32. RESULT: no new failure.
+- WHAT: `python -m src resume` landed on main (a6b524c3). HOW: I reread its hooks and gates and ran tests.smoke.resume_crashed: the dry, live and refused cases passed on mock models. RESULT: VERIFIED at 3 mock agents; UNVERIFIED with a paid model and at 48 agents.
+- WHAT: hetero_condemned_0 registered in study_readme.py. HOW: test_every_study_folder_has_an_entry. RESULT: VERIFIED.
