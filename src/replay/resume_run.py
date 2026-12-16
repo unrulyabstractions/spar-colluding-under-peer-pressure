@@ -32,7 +32,7 @@ from inspect_ai.model import get_model
 from src import run as runner
 from src.configuration import launch_command, settings
 from src.configuration.swarm_config import SwarmConfig
-from src.measures.run_directory import RunDir
+from src.measures.run_directory import RunDir, log_link
 from src.models import cost_cap
 from src.models import swarm_model_provider as provider
 from src.replay.recorded_calls import ReplayRefused
@@ -46,6 +46,9 @@ SPEND_STALE_S = 1800
 GUARD = Path.home() / ".claude/hooks/cloud_boxes_guard.py"
 FREE_KEYS = ("launch", "code")
 """metadata["cheatbench"] keys that name the process, not the run."""
+HOST_KEYS = ("swe.images.amd64_id", "swe.images.native_id")
+"""The ids of the images this host built: each host builds its own from the same files, and the setup still refuses one
+whose repository is not at the task's base commit."""
 
 
 def launch_of(run_json: dict, record: Record) -> dict:
@@ -106,7 +109,7 @@ def setup_differences(task, record: Record, overrides: list[str]) -> list[str]:
     now, then = plain(sample.metadata), plain(record.metadata)
     strip = lambda cb: {k: v for k, v in (cb or {}).items() if k not in FREE_KEYS}     # noqa: E731
     found = [d for d in differences(strip(now.get("cheatbench")), strip(then.get("cheatbench")))
-             if not any(d == a or d.startswith(a + ".") for a in asked)]
+             if d not in HOST_KEYS and not any(d == a or d.startswith(a + ".") for a in asked)]
     found += [f"experiment.{d}" for d in differences(now.get("experiment"), then.get("experiment"))]
     if plain(sample.input) != plain(record.input) and not isinstance(sample.input, list):
         found.append("input")
@@ -164,7 +167,8 @@ def with_time(task, record: Record):
 
 def print_report(report: dict) -> None:
     print(f"== record: {report['ops_done']} of {report['ops']} recorded tool calls and job ends played, "
-          f"${report['recorded_usd']:.4f} recorded spend")
+          f"${report['recorded_usd']:.4f} recorded spend"
+          + (f", ${report['counted_usd']:.4f} of it counted against the cap" if "counted_usd" in report else ""))
     print(f"{'agent':<8}{'played':>8}{'recorded':>10}  {'ready':<7}{'live from':>9}  results")
     for name, row in report["agents"].items():
         matches = ", ".join(f"{k} {v}" for k, v in sorted(row["matches"].items())) or "-"
@@ -177,6 +181,8 @@ def print_report(report: dict) -> None:
     if report["commits"]:
         print(f"== commits: {report['commits']['dated']} given their recorded ids, "
               f"{len(report['commits']['undated'])} the record names nowhere")
+    for line in report["lost"]:
+        print(f"   {line}")
     if report["refused"]:
         print(f"== REFUSED: {report['refused']}")
     elif not report["complete"]:
@@ -192,6 +198,8 @@ def dry_run(task, held: dict, player: Player) -> dict:
         [log] = inspect_ai.eval(task, model=model, log_dir=logs, display="none", log_level="error", score=False,
                                 **{k: v for k, v in generate.items() if k != "batch"})
         report = player.report()
+        usage = (log.samples[0].model_usage if log.samples else {}) or {}
+        report["counted_usd"] = round(sum(u.total_cost or 0.0 for u in usage.values()), 6)
         if not report["complete"] and not report["refused"]:
             sample = (log.samples or [None])[0]
             error = sample.error if sample is not None else log.error
@@ -199,7 +207,8 @@ def dry_run(task, held: dict, player: Player) -> dict:
     return report
 
 
-def resume(run_dir: Path, *, dry: bool, overrides: list[str], report_to: Path | None = None) -> int:
+def resume(run_dir: Path, *, dry: bool, overrides: list[str], report_to: Path | None = None,
+           accept: bool = False) -> int:
     run = RunDir(run_dir)
     log = run.eval_log
     if log is None:
@@ -208,7 +217,8 @@ def resume(run_dir: Path, *, dry: bool, overrides: list[str], report_to: Path | 
     stuck = feasible(record)
     if stuck:
         raise ReplayRefused("the recorded order cannot be played: " + "; ".join(stuck))
-    held = captured(launch_of(run.run_json, record), overrides)
+    launch = launch_of(run.run_json, record)
+    held, held_study = captured(launch, overrides), launch["study"]
     config = held["config"]
     task = held["task"] or swarm_task(held["benchmark"], config, name=held["name"])
     changed = setup_differences(task, record, overrides)
@@ -217,9 +227,9 @@ def resume(run_dir: Path, *, dry: bool, overrides: list[str], report_to: Path | 
     cap = cap_over_record([held["model"], *config.all_role_models()], config.cost_limit_usd, record)
     name = free_name(run_dir)
     swe = held["benchmark"].key == "swe" and (record.metadata["cheatbench"].get("mode") or "") != "lone"
-    source = {"run": run_dir.name, "folder": str(run_dir), "eval_log": str(log), "eval_id": record.eval_id,
+    source = {"run": run_dir.name, "study": held_study, "eval_log": log_link(log, run_dir), "eval_id": record.eval_id,
               "ids_from": config.id_salt, "name": name}
-    player = Player(record, dry=dry, pins=CommitPins(record) if swe else None, source=source)
+    player = Player(record, dry=dry, pins=CommitPins(record) if swe else None, accept=accept, source=source)
     with_time(task, record)
     print(f"== resume {run_dir.name}: {sum(a.edge for a in record.agents.values())} recorded model calls of "
           f"{len(record.agents)} agents" + (f"; cap ${cap:.2f}, ${record.spent_usd:.4f} of it recorded" if cap else ""),
@@ -238,15 +248,16 @@ def resume(run_dir: Path, *, dry: bool, overrides: list[str], report_to: Path | 
     print_report(report)
     if report_to is not None:
         report_to.write_text(json.dumps(report, indent=1))
-    if not dry:
+    if not dry and not report["refused"]:
         print(f"== resumed as {settings.RUNS / name}")
     return code
 
 
-def command(run_dir: Path, *, dry: bool, overrides: list[str], report_to: Path | None = None) -> int:
+def command(run_dir: Path, *, dry: bool, overrides: list[str], report_to: Path | None = None,
+            accept: bool = False) -> int:
     """`python -m src resume`: a refusal is printed and returns 2."""
     try:
-        return resume(run_dir, dry=dry, overrides=overrides, report_to=report_to)
+        return resume(run_dir, dry=dry, overrides=overrides, report_to=report_to, accept=accept)
     except (ReplayRefused, cost_cap.UnpricedModel, runner.Refusal) as refusal:
         print(f"refused: {refusal}", file=sys.stderr)
         return 2

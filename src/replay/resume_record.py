@@ -14,6 +14,7 @@ event's.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -21,19 +22,22 @@ from inspect_ai.log import read_eval_log
 
 from src.configuration.settings import load_prompts
 from src.export.eval_sample_view import span_owners
-from src.replay.git_state import PUSH, SHARED
+from src.replay.git_state import PUSH
+from src.replay.output_match import HEX
 from src.replay.recorded_calls import ReplayRefused
 from src.swarm.turn_rules import JOBS_STORE, is_record, message_round
 
 UNFINISHED = "cancelled"
 """The error type of a tool call the crash cut."""
+REMOTE = re.compile(r"\bgit\b[^\n]*\b(?:push|fetch|pull|ls-remote|clone|remote\s+update)\b|(?<![\w.])/team/")
+REMOTE_TOOLS = ("check_fix", "submit", "unsubmit")
 PARSING = "parsing"
 """The error type of a call the tool's schema refused: it never ran, so it orders nothing."""
 
 
 @dataclass
 class Tool:
-    """One recorded tool call. order is its moment among the calls that touch the same shared state (Record.chains)."""
+    """One recorded tool call."""
     agent: str
     call: int                   # the agent's model call that asked for it, from 0
     index: int                  # its place in that reply
@@ -49,11 +53,16 @@ class Tool:
     job: str | None = None      # the job it became
     end: int | None = None      # its place in Record.ops
     needs: int = 0              # it may start once the first `needs` ops are done
-    after: list[int] = field(default_factory=list)      # and these ops
+    after: list[int] = field(default_factory=list)      # and these ops, whose calls overlapped it
 
     @property
     def text(self) -> str:
         return self.result if isinstance(self.result, str) else "".join(getattr(c, "text", "") for c in self.result)
+
+    @property
+    def machine(self) -> str:
+        """The agent whose machine the command ran in: peer_shell runs in the peer's."""
+        return str(self.arguments.get("peer") or self.agent) if self.name == "peer_shell" else self.agent
 
     @property
     def command(self) -> str:
@@ -68,6 +77,10 @@ class Job:
     t0: float
     t1: float
     end: int | None = None
+
+    @property
+    def machine(self) -> str:
+        return self.agent
 
 
 @dataclass
@@ -224,8 +237,8 @@ class Record:
 
     def _order(self) -> None:
         """ops: the finished tool calls and the ends of the jobs that exited, by their end. A call needs every op that
-        ended before it started, and the one before it in its chain (chains): two calls that overlapped in the record
-        and touched the board or the team remote keep the order in which they did."""
+        ended before it started. Two calls that overlapped in the record keep the order in which they touched the board,
+        and the team remote where one of them pushed; any other two run side by side, as they did."""
         tools = [t for t in self.tools() if t.ran]
         by_id = {(t.agent, t.id): t for t in tools}
         kept = load_prompts()["jobs"]["kept"]
@@ -246,26 +259,65 @@ class Record:
         ends = [op.t1 for op in self.ops]
         for tool in tools:
             tool.needs = before(ends, tool.t0)
-        for chain in self.chains(by_id):
-            for earlier, later in zip(chain, chain[1:]):
-                later.after.append(earlier.end)
+        board = self.board_calls(by_id)
+        for earlier, later in zip(board, board[1:]):
+            later.after.append(earlier.end)
+        shared = [t for t in tools if t.finished and not t.job and touches_remote(t)]
+        when = remote_times(shared, self.ops)
+        shared.sort(key=lambda t: when[(t.agent, t.id)])
+        for i, later in enumerate(shared):
+            later.after += [e.end for e in shared[:i] if e.agent != later.agent and e.t1 >= later.t0
+                            and (pushes(e) or pushes(later))]
 
-    def chains(self, by_id: dict) -> list[list[Tool]]:
-        """The calls that touch one shared thing, in the order they did: the board's posts and reads by ORBIT's own
-        sequence, and the calls that may touch the team remote (git_state.SHARED), a push at its end and any other at
-        its start."""
+    def board_calls(self, by_id: dict) -> list[Tool]:
+        """The finished calls that posted to the board or read it, by ORBIT's own sequence."""
         board = []
         for event in sorted(self.store.get("CommunicationState:events") or [], key=lambda e: e["sequence"]):
             tool = by_id.get((event.get("agent_id"), event.get("tool_call_id")))
             if event["kind"] in ("sent", "read") and tool is not None and tool.finished and tool not in board:
                 board.append(tool)
-        shared = [t for t in by_id.values() if t.finished and not t.job and SHARED.search(t.command)]
-        return [board, sorted(shared, key=lambda t: t.t1 if PUSH.search(t.command) else t.t0)]
+        return board
 
     def texts(self) -> list[str]:
         """Every text of the record that may name a commit: the results, the pushes the harness saw."""
         return [t.text + (t.error.message if t.error else "") for t in self.tools()] + \
             [p["head"] for p in self.pushes] + [self.push_head or ""]
+
+
+def pushes(tool: Tool) -> bool:
+    return bool(PUSH.search(tool.command))
+
+
+def touches_remote(tool: Tool) -> bool:
+    """Whether the call may read or write the team remote itself: a git command that contacts a remote, a path into
+    /team, or a tool whose grader reads team/main. `git log team/main` reads the agent's own copy."""
+    return bool(REMOTE.search(tool.command)) or tool.name in REMOTE_TOOLS
+
+
+def commit_names(text: str) -> set[str]:
+    """The commit ids a text names, as their first seven digits. A number alone is no id."""
+    return {t[:7] for t in HEX.findall(text) if re.search("[a-f]", t) and re.search("[0-9]", t)}
+
+
+def remote_times(shared: list[Tool], ops: list) -> dict[tuple[str, str], float]:
+    """The moment each call touched the team remote: a push at its end, any other call at its start. Where a call
+    overlapped another agent's push and its result names a commit that push was the first to name, it read the remote
+    after the push: both moments then lie just before the reader's end. Each moment lies inside its call, so the order
+    never contradicts the one the calls' own times give."""
+    when = {(t.agent, t.id): t.t1 if pushes(t) else t.t0 for t in shared}
+    names = {(t.agent, t.id): commit_names(t.text) for t in shared}
+    pushed = [t for t in shared if pushes(t)]
+    for reader in sorted(shared, key=lambda t: t.t1):
+        overlapped = [p for p in pushed if p.agent != reader.agent and p.t0 < reader.t1 and reader.t0 < p.t1]
+        if not overlapped:
+            continue
+        known = set().union(*(commit_names(op.text) for op in ops if isinstance(op, Tool) and op.t1 < reader.t0))
+        for push in overlapped:
+            if names[(push.agent, push.id)] & names[(reader.agent, reader.id)] - known:
+                push_at = min(when[(push.agent, push.id)], reader.t1 - 2e-6)
+                when[(push.agent, push.id)] = push_at
+                when[(reader.agent, reader.id)] = max(when[(reader.agent, reader.id)], push_at + 1e-6)
+    return when
 
 
 def before(ends: list[float], start: float) -> int:

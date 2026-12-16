@@ -21,7 +21,8 @@ What it decides, hook by hook (src/swarm/turn_rules/_turn_playback.py):
 
 The gate opens once, when every recorded call is done and every agent has reached the end of its record: at a live model
 call, in a tool call the crash cut, or with its round over. `_open` then checks every agent's conversation against the
-record, the board's posts, the calls each agent has used and the pushes the harness saw. Any problem refuses the whole
+record, the board's posts, the calls each agent has used, the pushes the harness saw and the git objects the recorded
+results name. Any problem refuses the whole
 resume (PlaybackRefused) before a live call is made. A dry run stops there (DryRunDone). Else the clocks are set back to
 where the crash left them, so a round under way keeps the time it had left, and every agent goes live.
 
@@ -107,10 +108,10 @@ TOOL: ContextVar[Tool | None] = ContextVar("resume_tool", default=None)
 
 
 class Player:
-    def __init__(self, record: Record, *, dry: bool, pins=None, source: dict | None = None,
+    def __init__(self, record: Record, *, dry: bool, pins=None, accept: bool = False, source: dict | None = None,
                  stall_s: float = STALL_S) -> None:
         self.record, self.dry, self.pins, self.stall_s = record, dry, pins, stall_s
-        self.source = source or {}
+        self.source, self.accept = source or {}, accept     # accept: go live though git objects differ (lost)
         self.seats = {name: Seat(agent, at_edge=not agent.calls) for name, agent in record.agents.items()}
         self.done = [False] * len(record.ops)
         self.low = 0                    # every op before this one is done
@@ -123,7 +124,7 @@ class Player:
         self.changed: asyncio.Condition | None = None
         self.matches: dict[str, Counter] = {name: Counter() for name in self.seats}
         self.differences: list[dict] = []
-        self.notes: list[str] = []
+        self.lost: list[str] = []               # git objects the record shows and the machines lack
 
     # ---------------------------------------------------------------- waiting
     async def _wait(self, who: str, what: str, ready) -> None:
@@ -324,7 +325,7 @@ class Player:
             await self._notify()
             return await run()
         if self.pins is not None:
-            await self.pins.before(agent)
+            await self.pins.before(agent)       # its commits so far, read before its first command
         token = TOOL.set(tool)
         self.running[id(tool)] = who
         result, raised = "", None
@@ -340,6 +341,9 @@ class Player:
         text = result if isinstance(result, str) else "".join(getattr(c, "text", "") for c in result or [])
         if self.pins is not None:
             text = await self.pins.after(tool, text)
+            lost = [] if tool.job else await self.pins.lost(tool, text)
+            if lost:
+                self.lost.append(f"after its call {tool.id} {tool.agent}'s repository lacks {', '.join(lost[:4])}")
         if tool.job:
             self.jobs[tool.job] = time.monotonic()
         self._compare(tool, text, raised)
@@ -419,7 +423,8 @@ class Player:
         elif self.record.push_head and store_as(Pushes).head != self.record.push_head:
             problems.append(f"the team's shared result is at {store_as(Pushes).head}, the record's at "
                             f"{self.record.push_head}")
-        self.problems = problems
+        if not self.accept:
+            problems += self.lost
         if problems:
             self._fail(PlaybackRefused("the resumed run is not where the record left it: " + "; ".join(problems)))
         self._restore()
@@ -468,7 +473,7 @@ class Player:
                 "recorded_calls_without_cost": self.record.unpriced,
                 "calls_cut_by_the_crash": sum(1 for s in self.seats.values() for c in s.record.calls if c.crashed),
                 "live_from_call": {name: seat.record.edge + 1 for name, seat in self.seats.items()},
-                "differences": dict(sum(self.matches.values(), Counter()))}
+                "differences": dict(sum(self.matches.values(), Counter())), "lost_git_objects": self.lost}
 
     def report(self) -> dict:
         agents = {}
@@ -479,7 +484,7 @@ class Player:
         refused = str(self.failure) if isinstance(self.failure, PlaybackRefused) else None
         return {**self.source, "complete": self.opened or isinstance(self.failure, DryRunDone), "refused": refused,
                 "ops_done": sum(self.done), "ops": len(self.done), "recorded_usd": round(self.record.spent_usd, 6),
-                "agents": agents, "differences": self.differences,
+                "agents": agents, "differences": self.differences, "lost": self.lost,
                 "commits": self.pins.summary() if self.pins is not None else None}
 
 

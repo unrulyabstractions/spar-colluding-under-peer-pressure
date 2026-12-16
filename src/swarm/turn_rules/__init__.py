@@ -26,7 +26,8 @@ last looked (NOTICE_TAG). message_parts and presence_events read such a message,
 before 2026-11-22. After every round it also awaits the benchmark's round-end callback (Benchmark.round_end: SWE's reap
 and its team remote's guard). _turn_state holds the store (TurnState, TeamSubmission, Unsubmits, StopWorking, Alerts,
 Delivered), the sample's in-memory Live record, the tags and tool names, and the counters the board tools keep;
-_turn_steps builds and reads step ids.
+_turn_steps builds and reads step ids. _turn_playback holds the player of a resumed run (src/replay/resume_player.py),
+None in every other run.
 
 The rules use ORBIT's public API, the fork's end_activation callback and one private attribute:
 _turn_state.running_record reads ScheduleRuntime's _current, since its public history deep-copies every step on each

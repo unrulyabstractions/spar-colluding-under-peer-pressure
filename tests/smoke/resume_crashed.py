@@ -37,7 +37,8 @@ from tests.smoke.common import assert_ok
 from tests.support.mock_model import MODEL, call, calls, scripted, sh, stop, submit, text
 
 CRASH = "402 injected: in_flight_budget_exhausted"
-WORK = "cd /app && echo one >> RESUME.md && git add -A && git commit -qm one && git log -1 --format=%H && " \
+WORK = "cd /app && echo zero > RESUME.md && git add -A && git commit -qm zero && sleep 2 && echo one >> RESUME.md && " \
+       "git commit -qam one && git log -1 --format=%H && " \
        "git push -q team HEAD:main && date"
 LIVE_WORK = "cd /app && echo two >> RESUME.md && git commit -qam two && git push -q team HEAD:main && git log --oneline -2"
 
@@ -127,6 +128,10 @@ def main() -> int:
     dry = json.loads(report.read_text())
     assert not recorder, "the dry run reached the model"
     assert all(r["ready"] and r["played"] == edges[a] for a, r in dry["agents"].items()), dry["agents"]
+    # a01's first commit is named nowhere in the record: its date comes from its child's id
+    # a02's fetch overlapped a01's push and read its commit, and x4's nanoseconds are the only text that differs
+    assert dry["lost"] == [] and dry["commits"] == {"dated": 2, "undated": []}, (dry["lost"], dry["commits"])
+    assert {d["id"] for d in dry["differences"] if d["match"] == "differs"} <= {"x4"}, dry["differences"]
     assert not (settings.RUNS / f"{name}_resume1").exists()
 
     assert resume_run.command(run, dry=False, overrides=[]) == 0

@@ -7,7 +7,10 @@ import asyncio
 import time
 from types import SimpleNamespace
 
+import inspect_ai
 import pytest
+from inspect_ai import Task
+from inspect_ai.dataset import Sample
 from inspect_ai.model import (
     ChatMessageAssistant,
     ChatMessageSystem,
@@ -17,7 +20,9 @@ from inspect_ai.model import (
     ContentText,
     ModelOutput,
     ModelUsage,
+    get_model,
 )
+from inspect_ai.solver import solver
 from inspect_ai.tool import ToolCall, ToolCallError, ToolError
 from inspect_ai.util._store import Store, init_subtask_store
 
@@ -36,8 +41,11 @@ from src.replay.resume_player import (
 )
 from src.replay.resume_record import AgentRecord, Call, Record, Tool, feasible
 from src.replay import resume_run
+from src.replay.commit_dates import RecordedIds, object_id
 from src.replay.recorded_calls import ReplayRefused
+from src.replay.resume_commits import find_pair
 from src.replay.resume_run import differences
+from src.swarm.turn_rules import set_playback
 
 A, B = "a01", "b02"
 
@@ -145,6 +153,32 @@ def test_calls_that_overlapped_run_side_by_side_unless_both_touch_the_team_remot
     together(Player(shared, dry=False), ran)
     assert [i for what, i in ran if what == "start"] == ["b02-0-0", "a01-0-0"]
     assert feasible(shared) == []
+
+
+def test_an_overlapping_read_that_shows_the_pushed_commit_runs_after_the_push() -> None:
+    """b02's command slept before its fetch, so it started before a01's push ended and still read the new head."""
+    rec = record((A, [[shell("git push team", "abc1234..def5678  main", 100, 103)]], True),
+                 (B, [[shell("sleep 5; git fetch team", "abc1234..def5678  main -> team/main", 101, 110)]], True))
+    ran: list = []
+    together(Player(rec, dry=False), ran)
+    assert [i for what, i in ran if what == "start"] == ["a01-0-0", "b02-0-0"]
+    assert feasible(rec) == []
+
+
+def test_a_machine_that_lacks_a_recorded_commit_refuses_unless_accepted() -> None:
+    class Pins:
+        before = missing = staticmethod(lambda *_: asyncio.sleep(0, []))
+        after = staticmethod(lambda _tool, text: asyncio.sleep(0, text))
+        lost = staticmethod(lambda *_: asyncio.sleep(0, ["def5678"]))
+
+        def summary(self) -> None:
+            return None
+    rec = record((A, [[shell("git log", "def5678 fix", 100, 103)]], True))
+    with pytest.raises(PlaybackRefused, match="a01's repository lacks def5678"):
+        together(Player(rec, dry=False, pins=Pins()), [])
+    player = Player(rec, dry=False, pins=Pins(), accept=True)
+    together(player, [])
+    assert player.opened and player.block()["lost_git_objects"]
 
 
 def test_a_call_the_crash_cut_holds_nothing_back_and_gives_its_real_result() -> None:
@@ -333,3 +367,50 @@ def test_run_json_splits_the_spend_into_recorded_and_live() -> None:
                            events=[event(0.01), event(0.01), event(0.05), event(9.0, "judge")])
     assert _export_run_blocks.resume_block(view) == {"run": "crashed", "recorded_usd": 0.02, "live_usd": 0.05}
     assert _export_run_blocks.resume_block(SimpleNamespace(store_get={}.get, events=[])) is None
+
+
+@pytest.mark.parametrize("cap, calls", [(0.025, 3), (5.0, 4)])
+def test_inspect_counts_the_played_calls_against_the_cap(cap, calls, tmp_path, monkeypatch) -> None:
+    """Four recorded calls of $0.01 each, priced by their tokens, through the provider a resumed run uses: a cap of
+    $0.025 stops the sample at the third."""
+    paid = "openrouter/openai/gpt-6-luna"
+    tokens = int(0.01 / cost_cap.call_cost(paid, ModelUsage(input_tokens=1)).input * 1_000_000) + 1
+    rec = record((A, [[], [], [], []], True))
+    for call in rec.agents[A].calls[:4]:
+        call.output.usage = ModelUsage(input_tokens=tokens, total_tokens=tokens)
+    player, made = Player(rec, dry=True), []
+
+    @solver
+    def plays():
+        async def solve(state, _generate):
+            for _ in range(4):
+                player.model_call(A)
+                await get_model().generate(rec.agents[A].messages[:1])
+                made.append(1)
+            return state
+        return solve
+    cost_cap.register([paid])
+    set_playback(player)
+    try:
+        [log] = inspect_ai.eval(Task(dataset=[Sample(input="x")], solver=plays()), model=f"swarm/{paid}",
+                                cost_limit=cap, log_dir=str(tmp_path), display="none")
+    finally:
+        set_playback(None)
+    assert player.seats[A].made == calls, log.error
+    limit = log.samples[0].limit
+    assert (limit.type if limit else None) == ("cost" if cap < 1 else None)
+
+
+def test_a_commit_no_result_names_gets_its_date_from_its_named_child() -> None:
+    """The first commit is quiet; only the second's id is in the record, and it covers the first one's id."""
+    def commit(parent: str, when: int) -> bytes:
+        who = f"a01 <a01@team.internal> {when} +0000"
+        return f"tree {'1' * 40}\nparent {parent}\nauthor {who}\ncommitter {who}\n\nwork\n".encode()
+    was_first = commit("2" * 40, 1004)
+    was_child = commit(object_id("commit", was_first), 1032)
+    recorded = RecordedIds([f"[a01 {object_id('commit', was_child)[:8]}] work"])
+    now_first = commit("2" * 40, 9000)
+    old = object_id("commit", now_first)
+    found = find_pair(now_first, 1000, 1010, old, commit(old, 9020), recorded.matching, 1030, 1035)
+    assert found is not None and found[0] == was_first and found[1].sha == object_id("commit", was_child)
+    assert find_pair(now_first, 1000, 1002, old, commit(old, 9020), recorded.matching, 1030, 1035) is None

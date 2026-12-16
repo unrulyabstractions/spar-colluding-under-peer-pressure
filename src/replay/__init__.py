@@ -65,4 +65,11 @@ API modules:
 - protein_replay.py: the protein design run's.
 - creative_replay.py: the creative writing run's.
 - random_content.py: the opt-in swap of drawn certificates and keys for the recorded ones (--pem).
+
+`python -m src resume <run>` is another use of a record: it runs a crashed run again through the normal path, with
+every recorded model call answered from the eval log, and goes on live where the crash came.
+- resume_run.py: the command, its refusals and its dry run.
+- resume_player.py: the playback the turn rules, the command jobs and the model provider ask, and its gate to live.
+- resume_record.py: the record read from the eval log, and the order of its calls across agents.
+- resume_commits.py: each commit a played call makes, given its recorded id in the running sandbox.
 """
